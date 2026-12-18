@@ -1,0 +1,306 @@
+#pragma once
+
+#include <vector>
+#include <cmath>
+#include <algorithm>
+#include <numeric>
+#include <cstdint>
+#include <span>
+#include <iterator>
+#include <memory>
+#include "xoshiro256pp.h"
+#include "tools.h"
+#include "welford.h"
+
+/// @note***
+///   Nonparametric: F̂ₙ, X* ~ i.i.d. F̂ₙ          —— D = empirical
+///   Parametric:    X* ~ D(θ̂), length = n          —— D = normal/poisson/...
+///   Statistic θ̂* = s(X*)
+///   Quantile: R-7 / type-7, idx = p*(n-1) linear interpolation
+///   Interval: percentile / basic (bca is a shift approximation, not Efron BCa, no z₀/a)
+///   seed: seed = 0 means "do not reseed"; _par derives each block from
+///         base ^ mix64(blk+1) (block number, not a global-round discard), so
+///         bitwise identity with the serial stream needs one block plus the
+///         correspondingly derived seed.
+///   Reuse: reset() reuses capacity, release() truly frees memory; sorted in process() is a snapshot,
+///         merge() reorders it and clears get_all (only sorted carries forward)
+
+namespace lib
+{
+    namespace math
+    {
+        template <lib::is_float_point T = long double>
+        struct bootstrap
+        {
+            explicit bootstrap(size_t max_ = 65536, uint64_t seed_ = 0)
+                : max_storage(max_)
+            {
+                storage.reserve(max_storage);
+                if (seed_ != 0) { pick_dist.reseed(seed_); }
+            }
+
+            void rng_reseed(uint64_t s) { pick_dist.reseed(s); }
+            uint64_t rng_state() const { return pick_dist.state(); }
+            void rng_discard(uint64_t n) { pick_dist.discard(n); }
+            lib::gen_xoshiro256pp<uint64_t>& rng_engine() { return pick_dist.rng_engine(); }
+
+            template <lib::is_resampleable IN, typename Stat>
+                requires std::same_as<lib::element_type_t<IN>, T>
+            void incoming(const IN& data, size_t range, Stat&& fn)
+            {
+                require_contiguous<IN>();
+                const size_t n = std::size(data);
+                if (n == 0 || range == 0) { return; }
+                std::span<const T> src(std::data(data), n);
+                std::vector<T> get(n);
+                const size_t room = max_storage - storage.size();
+                const size_t rounds = std::min(range, room);
+                for (size_t i = 0; i < rounds; ++i)
+                {
+                    for (size_t j = 0; j < n; ++j)
+                    {
+                        get[j] = src[static_cast<size_t>(pick_dist(0, n - 1))];
+                    }
+                    T value = invoke_stat(fn, std::span<const T>(get.data(), get.size()));
+                    lib::check_isinf_or_isnan(value);
+                    storage.emplace_back(value);
+                }
+            }
+
+            template <class D, typename Stat>
+                requires (!lib::is_resampleable<D>)
+            void incoming(D dist, size_t B, Stat&& fn, size_t n = 0)
+            {
+                if (B == 0) { return; }
+                const size_t room = max_storage - storage.size();
+                const size_t rounds = std::min(B, room);
+                for (size_t i = 0; i < rounds; ++i)
+                {
+                    auto get = dist.sample(pick_dist.rng_engine(), n);
+                    if (get.empty()) { throw std::runtime_error("bootstrap: distribution produced an empty sample"); }
+                    T value = invoke_stat(fn, std::span<const T>(get.data(), get.size()));
+                    lib::check_isinf_or_isnan(value);
+                    storage.emplace_back(value);
+                }
+            }
+
+            void incoming_raw(std::vector<T> v)
+            {
+                if (v.size() > max_storage) { v.resize(max_storage); }
+                storage = std::move(v);
+            }
+
+            size_t size() const { return storage.size(); }
+            bool empty() const { return storage.empty(); }
+            size_t max_size() const { return max_storage; }
+
+            T sum() const
+            {
+                if (storage.empty()) { return NAN; }
+                T r = 0;
+                for (const auto& x : storage) { lib::check_isinf_or_isnan(x); r += x; }
+                lib::check_isinf_or_isnan(r);
+                return r;
+            }
+            T average() const
+            {
+                if (storage.empty()) { return NAN; }
+                return sum() / T(storage.size());
+            }
+            T variance() const
+            {
+                if (storage.size() < 2) { return NAN; }
+                lib::math::welford<T> w;
+                for (const auto& x : storage) { w.incoming(x); }
+                return w.variance_result();
+            }
+
+            std::vector<T> sorted() const
+            {
+                if (storage.empty()) { return {}; }
+                std::vector<T> copy(storage.begin(), storage.end());
+                std::sort(copy.begin(), copy.end());
+                return copy;
+            }
+            template <class Out>
+                requires lib::is_output_container<Out, std::vector<T>>
+            Out sorted_as() const
+            {
+                if (storage.empty()) { return {}; }
+                Out copy(storage.begin(), storage.end());
+                std::sort(copy.begin(), copy.end());
+                return copy;
+            }
+
+            T quantile(T location) const { return quantile_sorted(sorted(), location); }
+            static T quantile_sorted(const std::vector<T>& s, T location)
+            {
+                if (s.empty()) { return NAN; }
+                if (std::isnan(location)) { return NAN; }
+                location = std::clamp(location, T(0), T(1));
+                const size_t n = s.size();
+                const T idx = location * T(n - 1);
+                const size_t i = static_cast<size_t>(idx);
+                if (i >= n - 1) { return s.back(); }
+                const T frac = idx - T(i);
+                return s[i] * (T(1) - frac) + s[i + 1] * frac;
+            }
+            std::pair<T, T> confidence_interval(T alpha = 0.05) const
+            {
+                auto s = sorted();
+                return { quantile_sorted(s, alpha / 2), quantile_sorted(s, T(1) - alpha / 2) };
+            }
+
+            void reset() { storage.clear(); }
+            void release()
+            {
+                std::vector<T>().swap(storage);
+            }
+            void shrink_to_fit() { storage.shrink_to_fit(); }
+
+            const std::vector<T>& get_all() const { return storage; }
+            template <class Out>
+                requires lib::is_output_container<Out, std::vector<T>>
+            Out get_all_as() const { return Out(storage.begin(), storage.end()); }
+
+            // =====================================================================
+        // get_all_process_impl: Interface surface同源 with bootstrap / bootstrap_model
+        //   After merging single-threaded process() and _par, the same type is obtained,
+        //     so the caller does not need two sets of code.
+        //   All ranges are based on a sorted snapshot (ascending); merge() reorders it
+        //   and clears get_all (only sorted carries forward).
+            // =====================================================================
+            template <class Out = std::vector<T>>
+                requires lib::is_output_container<Out, std::vector<T>>
+            struct get_all_process_impl
+            {
+                using value_type = T;
+
+                T average = NAN, max = NAN, min = NAN, sum = NAN, variance = NAN;
+                T median = NAN, iqr = NAN, standard_deviation = NAN, standard_error = NAN;
+                Out sorted{};
+                Out get_all{};
+
+                get_all_process_impl() = default;
+                explicit get_all_process_impl(const lib::math::bootstrap<T>& t)
+                    : average(t.average())
+                    , max(t.empty() ? NAN : *std::max_element(t.get_all().begin(), t.get_all().end()))
+                    , min(t.empty() ? NAN : *std::min_element(t.get_all().begin(), t.get_all().end()))
+                    , sum(t.sum())
+                    , variance(t.variance())
+                    , sorted(t.sorted())
+                    , get_all(t.get_all())
+                {
+                    recompute_from_sorted();
+                }
+
+                size_t size() const { return sorted.size(); }
+                bool empty() const { return sorted.empty(); }
+
+                T mean() const { return average; }
+                T stddev() const { return standard_deviation; }
+                T se() const { return standard_error; }
+                T percentile(T p) const { return quantile(p); }
+
+                T quantile(T location) const
+                {
+                    return bootstrap<T>::quantile_sorted(sorted, location);
+                }
+                std::pair<T, T> confidence_interval(T alpha = 0.05) const
+                {
+                    return { quantile(alpha / 2), quantile(T(1) - alpha / 2) };
+                }
+                std::pair<T, T> basic_interval(T theta_hat, T alpha = 0.05) const
+                {
+                    const T qlo = quantile(alpha / 2);
+                    const T qhi = quantile(T(1) - alpha / 2);
+                    return { T(2) * theta_hat - qhi, T(2) * theta_hat - qlo };
+                }
+                T bias(T theta_hat) const { return average - theta_hat; }
+
+                std::pair<T, T> bias_corrected_interval(T theta_hat, T alpha = 0.05) const
+                {
+                    const T b = bias(theta_hat);
+                    auto ci = confidence_interval(alpha);
+                    return { ci.first - b, ci.second - b };
+                }
+                std::pair<T, T> bca_interval(T theta_hat, T alpha = 0.05) const
+                {
+                    return bias_corrected_interval(theta_hat, alpha);
+                }
+
+                void merge(const get_all_process_impl& o)
+                {
+                    if (o.empty()) { return; }
+                    sorted.insert(sorted.end(), o.sorted.begin(), o.sorted.end());
+                    std::sort(sorted.begin(), sorted.end());
+
+                    Out().swap(get_all);
+                    recompute_from_sorted();
+                }
+                void merge(const bootstrap<T>& b)
+                {
+                    if (b.empty()) { return; }
+                    auto s = b.sorted();
+                    sorted.insert(sorted.end(), s.begin(), s.end());
+                    std::sort(sorted.begin(), sorted.end());
+                    Out().swap(get_all);
+                    recompute_from_sorted();
+                }
+                void sort_sorted() { std::sort(sorted.begin(), sorted.end()); recompute_from_sorted(); }
+
+            private:
+                void recompute_from_sorted()
+                {
+                    if (sorted.empty()) { return; }
+                    const size_t B = sorted.size();
+                    min = sorted.front();
+                    max = sorted.back();
+                    sum = std::accumulate(sorted.begin(), sorted.end(), T(0));
+                    average = sum / T(B);
+
+                    T m = T(0), m2 = T(0);
+                    for (size_t i = 0; i < B; ++i)
+                    {
+                        const T delta = sorted[i] - m;
+                        m += delta / T(i + 1);
+                        m2 += delta * (sorted[i] - m);
+                    }
+                    variance = (B > 1) ? m2 / T(B - 1) : NAN;
+                    median = bootstrap<T>::quantile_sorted(sorted, T(0.5));
+                    iqr = bootstrap<T>::quantile_sorted(sorted, T(0.75))
+                        - bootstrap<T>::quantile_sorted(sorted, T(0.25));
+                    if (!std::isnan(variance))
+                    {
+                        standard_deviation = std::sqrt(variance);
+                        standard_error = standard_deviation / std::sqrt(T(B));   // s/√B
+                    }
+                }
+            };
+            using get_all_process = get_all_process_impl<>;
+
+            get_all_process process() const { return get_all_process(*this); }
+            //************************************************************
+
+        private:
+            lib::ran_xoshiro256pp<uint64_t> pick_dist;
+
+            template <class Fn>
+            static T invoke_stat(Fn& fn, std::span<const T> s)
+            {
+                if constexpr (std::is_invocable_v<Fn&, std::span<const T>>) { return fn(s); }
+                else if constexpr (std::is_invocable_v<Fn&, const T*, size_t>) { return fn(s.data(), s.size()); }
+                else { const std::vector<T> tmp(s.begin(), s.end()); return fn(tmp); }
+            }
+            template <class IN>
+            static void require_contiguous()
+            {
+                static_assert(std::contiguous_iterator<lib::iterator_t<IN>>,
+                    "bootstrap requires contiguous storage; use vector/array/C-array/span");
+            }
+
+            size_t max_storage;
+            std::vector<T> storage;
+        };
+    }
+}

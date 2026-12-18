@@ -1,0 +1,337 @@
+#pragma once
+
+#include <vector>
+#include <mutex>
+#include <exception>
+#include <atomic>
+#include <memory>
+#include <cstdint>
+#include <span>
+#include <stdexcept>
+#include <algorithm>
+#include <cstddef>
+#include "bootstrap.h"
+#include "bootstrap_model.h"
+#include "tools.h"
+#include "thread_runner.h"
+
+/// @note** Contract (golden / CI judgment, not relying on caller to remember)
+///  1) Pool: Only borrows external lib::thread_runner*; never new / start / kill.
+///     One pool, one batch managed by the caller; runner lifecycle belongs to the caller.
+///  2) Serialization point: batch_mtx_ encloses the entire batch (submit W items + wait_all),
+///     preventing two incoming/fit operations from overlapping; does not hold the lock across object state access outside of wait_all.
+///  3) Worker does not capture this: own / flat / view / atomic are all held by value via shared_ptr.
+///     run_pipeline returns and everything is destructed, no dangling pointers.
+///  4) Seed: Block k uses base_seed ^ mix64(k+1) to derive (based on block number, not global round),
+///     not using rng_discard. Same seed + same CHUNK + same W → bit-for-bit identical;
+///     bit-for-bit identical to "single-thread running rounds directly" only when range <= CHUNK (single block).
+///     lib::seed() changes on every call; for reproducibility, the caller must explicitly pass seed.
+///  5) Data: Blocks only slice "round intervals"; each round redraws with replacement from the full sample view, never slicing sub-spans
+///     (otherwise n in pick_dist(0, n-1) inside math::bootstrap::incoming would drift).
+///  6) Exceptions: Not swallowed. thread_runner::wait_all() rethrows the first task exception in submission order,
+///     this header does not catch or print; the upper layer sees the real exception, not half results.
+///  7) get_all_ref / begin / end are borrowed references; dangling once the lock is released, same lifetime as the object;
+///     for copies use get_all(). reset() reuses, release() truly returns the memory.
+/// @warning NOT thread-safe with respect to concurrent calls.
+///   Two threads calling fit() concurrently may read each other's
+///   resample buffer. batch_mtx_ covers run_pipeline internally but
+///   releases before fit() reads flat_. Callers MUST serialize fit()
+///   externally, or use fit_with() which holds batch_mtx_ throughout.
+
+namespace lib
+{
+    namespace threadpool
+    {
+        template <lib::is_float_point T>
+        class stat_callback
+        {
+            struct holder_base 
+            {
+                virtual ~holder_base() = default;
+                virtual T call(const T* p, size_t n) const = 0;
+                virtual std::unique_ptr<holder_base> clone() const = 0;
+            };
+            template <class F>
+            struct holder : holder_base
+            {
+                F f;
+                explicit holder(F fn) : f(std::move(fn)) {}
+                T call(const T* p, size_t n) const override
+                {
+                    if constexpr (std::is_invocable_r_v<T, const F&, std::span<const T>>)
+                    {
+                        return f(std::span<const T>(p, n));
+                    }
+                    else if constexpr (std::is_invocable_r_v<T, const F&, const T*, size_t>) { return f(p, n); }
+                    else
+                    {
+                        return f(std::vector<T>(p, p + n));
+                    }
+                }
+                std::unique_ptr<holder_base> clone() const override
+                {
+                    return std::make_unique<holder<F>>(f);
+                }
+            };
+            std::unique_ptr<holder_base> h_;
+
+        public:
+            stat_callback() = default;
+            template <class F>
+                requires (!std::same_as<std::remove_cvref_t<F>, stat_callback>)
+            stat_callback(F&& fn)
+                : h_(std::make_unique<holder<std::decay_t<F>>>(std::forward<F>(fn))) {}
+            stat_callback(stat_callback&&) noexcept = default;
+            stat_callback& operator=(stat_callback&&) noexcept = default;
+            stat_callback(const stat_callback& o) : h_(o.h_ ? o.h_->clone() : nullptr) {}
+            stat_callback& operator=(const stat_callback& o)
+            {
+                if (this != &o) h_ = o.h_ ? o.h_->clone() : nullptr;
+                return *this;
+            }
+            T operator()(const T* p, size_t n) const { return h_->call(p, n); }
+            explicit operator bool() const noexcept { return static_cast<bool>(h_); }
+        };
+
+        template <lib::is_float_point T>
+        class bootstrap
+        {
+            static constexpr size_t Default_chunk = 20000;
+            size_t CHUNK = Default_chunk;
+
+            lib::thread_runner* runner_{ nullptr };
+            std::mutex         batch_mtx_;
+            mutable std::mutex publish_mtx_;
+
+            std::vector<T>   data_own_;
+            size_t           data_size_{ 0 };
+            stat_callback<T> fn_;
+            size_t           rounds_{ 0 };
+            uint64_t         base_seed_{ 0 };
+            std::vector<T>   flat_;
+
+            template <class Fn>
+            void run_pipeline(const T* first, size_t n, size_t range,
+                Fn&& fn, uint64_t seed)
+            {
+                if (n == 0)     throw std::invalid_argument("bootstrap data is empty");
+                if (range == 0) throw std::invalid_argument("bootstrap resample count must be > 0");
+                if (!runner_)   throw std::runtime_error("bootstrap runner is null");
+
+                std::lock_guard<std::mutex> batch(batch_mtx_);
+                if (runner_->pool_size() == 0)
+                    throw std::runtime_error("thread runner is not started");
+                const size_t chunk = CHUNK;
+                const size_t W = runner_->pool_size();
+                const size_t nblk = (range + chunk - 1) / chunk;
+
+                auto own = std::make_shared<std::vector<T>>(first, first + n);
+                auto flat = std::make_shared<std::vector<T>>(range, T{});
+                auto next = std::make_shared<std::atomic<size_t>>(0);
+                auto cb = std::make_shared<stat_callback<T>>(std::forward<Fn>(fn));
+                const size_t data_size = own->size();
+                const size_t rounds = range;
+                const uint64_t bseed = seed;
+                T* const flat_data = flat->data();
+
+                for (size_t w = 0; w < W; ++w)
+                {
+                    runner_->submit([own, flat, next, cb, data_size, rounds, bseed, nblk, flat_data , chunk]
+                        {
+                            lib::math::bootstrap<T> one(chunk);
+                            const std::span<const T> view(own->data(), data_size);
+                            for (;;)
+                            {
+                                const size_t blk = next->fetch_add(1, std::memory_order_relaxed);
+                                if (blk >= nblk) break;
+                                const size_t begin = blk * chunk;
+                                const size_t cnt = std::min<size_t>(chunk, rounds - begin);
+                                one.reset();
+                                one.rng_reseed(bseed ^ lib::mix64(static_cast<uint64_t>(blk) + 1));
+                                one.incoming(view, cnt, *cb);
+                                const auto& part = one.get_all();
+                                std::copy_n(part.data(), part.size(), flat_data + begin);
+                            }
+                        }
+                    );
+                }
+
+                runner_->wait_all();
+
+                {
+                    std::lock_guard<std::mutex> pub(publish_mtx_);
+                    data_own_ = std::move(*own);
+                    data_size_ = data_own_.size();
+                    fn_ = *cb;
+                    rounds_ = rounds;
+                    base_seed_ = bseed;
+                    flat_ = std::move(*flat);
+                }
+            }
+
+        public:
+            explicit bootstrap(lib::thread_runner* r, size_t max_ = Default_chunk )
+                : runner_(r), CHUNK(max_ == 0 ? Default_chunk : max_)
+            {
+                if (!runner_) { throw std::invalid_argument("bootstrap runner is null"); }
+            }
+ 
+
+            template <lib::is_contiguous_container IN, typename Fn>
+            void incoming(const IN& data, size_t range, Fn&& fn, uint64_t seed_ = lib::seed())
+            {
+                run_pipeline(std::data(data), std::size(data), range,
+                    std::forward<Fn>(fn), seed_);
+            }
+
+            template <lib::is_contiguous_container IN, typename Stat>
+            lib::math::bootstrap<T> fit(const IN& x, size_t B, Stat&& stat,
+                uint64_t seed = lib::seed())
+            {
+                run_pipeline(std::data(x), std::size(x), B,
+                    std::forward<Stat>(stat), seed);
+                lib::math::bootstrap<T> out(B);
+                std::lock_guard<std::mutex> pub(publish_mtx_);
+                out.incoming_raw(flat_);
+                return out;
+            }
+
+            template <lib::is_contiguous_container IN, typename Stat>
+            typename lib::math::bootstrap<T>::get_all_process
+                fit_process(const IN& x, size_t B, Stat&& stat, uint64_t seed = lib::seed())
+            {
+                return fit(x, B, std::forward<Stat>(stat), seed).process();
+            }
+
+            template <class D, typename Stat>
+                requires (!lib::is_resampleable<D>)
+            lib::math::bootstrap<T> fit_with(const D& dist, size_t n, size_t B,
+                Stat&& stat, uint64_t seed = lib::seed())
+            {
+                if (n == 0 || B == 0) throw std::invalid_argument("fit_with: n & B must be > 0");
+                return fit_with_impl(dist, n, B, std::forward<Stat>(stat), seed);
+            }
+
+            template <class D, typename Stat>
+                requires (!lib::is_resampleable<D>)
+            typename lib::math::bootstrap<T>::get_all_process
+                fit_with_process(const D& dist, size_t n, size_t B, Stat&& stat,
+                    uint64_t seed = lib::seed())
+            {
+                return fit_with(dist, n, B, std::forward<Stat>(stat), seed).process();
+            }
+
+            template <lib::is_contiguous_container IN>
+            T fit_mean(const IN& x, size_t B, uint64_t seed = lib::seed())
+            {
+                return fit(x, B, [](std::span<const T> s)
+                    {
+                        return std::accumulate(s.begin(), s.end(), T(0)) / T(s.size());
+                    }, seed).average();
+            }
+            template <lib::is_contiguous_container IN>
+            T fit_variance(const IN& x, size_t B, uint64_t seed = lib::seed())
+            {
+                return fit(x, B, [](std::span<const T> s)
+                    {
+                        T m = 0, m2 = 0;
+                        for (size_t i = 0; i < s.size(); ++i)
+                        {
+                            const T d = s[i] - m;
+                            m += d / T(i + 1);
+                            m2 += d * (s[i] - m);
+                        }
+                        return m2 / T(s.size() - 1);
+                    }, seed).variance();
+            }
+
+            std::vector<T> get_all()
+            {
+                std::lock_guard<std::mutex> pub(publish_mtx_);
+                return flat_;
+            }
+            template <class Out>
+                requires lib::is_output_container<Out, std::vector<T>>
+            Out get_all_as()
+            {
+                std::lock_guard<std::mutex> pub(publish_mtx_);
+                return Out(flat_.begin(), flat_.end());
+            }
+            const std::vector<T>& get_all_ref()
+            {
+                std::lock_guard<std::mutex> pub(publish_mtx_);
+                return flat_;
+            }
+            void release()
+            {
+                std::lock_guard<std::mutex> pub(publish_mtx_);
+                std::vector<T>().swap(flat_);
+                std::vector<T>().swap(data_own_);
+                data_size_ = 0; rounds_ = 0;
+            }
+
+            using Proc = typename lib::math::bootstrap<T>::get_all_process;
+            Proc get_all_process()
+            {
+                std::vector<T> r;
+                {
+                    std::lock_guard<std::mutex> pub(publish_mtx_);
+                    r = flat_;
+                }
+                if (r.empty()) throw std::runtime_error("bootstrap result is empty");
+                lib::math::bootstrap<T> agg(r.size());
+                agg.incoming_raw(std::move(r));
+                return Proc(agg);
+            }
+
+            ~bootstrap() = default;
+            bootstrap(const bootstrap&) = delete;
+            bootstrap& operator=(const bootstrap&) = delete;
+
+        private:
+            template <class D, typename Stat>
+            lib::math::bootstrap<T> fit_with_impl(const D& dist, size_t n, size_t B,
+                Stat&& fn, uint64_t seed)
+            {
+                std::lock_guard<std::mutex> batch(batch_mtx_);
+                if (runner_->pool_size() == 0)
+                    throw std::runtime_error("thread runner is not started");
+                const size_t chunk = CHUNK;
+                const size_t W = runner_->pool_size();
+                const size_t nblk = (B + chunk - 1) / chunk;
+                auto flat = std::make_shared<std::vector<T>>(B, T{});
+                auto next = std::make_shared<std::atomic<size_t>>(0);
+                auto cb = std::make_shared<stat_callback<T>>(std::forward<Stat>(fn));
+                T* const flat_data = flat->data();
+                D copy_dist{ dist };
+                for (size_t w = 0; w < W; ++w)
+                {
+                    runner_->submit([flat, next, cb, n, B, seed, nblk, flat_data, copy_dist,chunk]
+                        {
+                            lib::math::bootstrap<T> one(chunk);
+                            for (;;)
+                            {
+                                const size_t blk = next->fetch_add(1, std::memory_order_relaxed);
+                                if (blk >= nblk) break;
+                                const size_t begin = blk * chunk;
+                                const size_t cnt = std::min<size_t>(chunk, B - begin);
+                                one.reset();
+                                one.rng_reseed(seed ^ lib::mix64(static_cast<uint64_t>(blk) + 1));
+                                one.incoming(copy_dist, cnt, *cb, n);
+                                const auto& part = one.get_all();
+                                std::copy_n(part.data(), part.size(), flat_data + begin);
+                            }
+                        }
+                    );
+                }
+                runner_->wait_all();
+
+                std::lock_guard<std::mutex> pub(publish_mtx_);
+                flat_ = std::move(*flat);
+                lib::math::bootstrap<T> out(B);
+                out.incoming_raw(flat_);
+                return out;
+            }
+        };
+    }
+}

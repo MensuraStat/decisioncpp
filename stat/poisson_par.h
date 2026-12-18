@@ -1,0 +1,199 @@
+#pragma once
+
+#include <thread>
+#include <vector>
+#include <queue>
+#include <mutex>
+#include <cmath>
+#include <exception>
+#include <cstdint>
+#include <span>
+#include <atomic>
+#include <memory>
+#include <algorithm>
+#include "poisson.h"
+#include "thread_runner.h"
+#include "poisson_model.h"
+#include "tools.h"
+#include "xoshiro256pp.h"
+
+/// @note get_all_ref() returns a zero-copy borrowed view (std::span<const T>) of the internal cache.
+///       Validity: until the next generate()/submit() or object destruction.
+///       get_result() additionally carries the λ used by the last successful call
+///       (generate(), or submit() when writing the internal flat_),
+///       so pdf/cdf/log_pdf can be evaluated without re-deriving the distribution.
+/// @note Ownership & lifetime:
+///       - generate(λ, n)        owns its samples in flat_; get_all_ref()/get_result() are valid.
+///       - submit(λ, external)   writes the CALLER's memory; samples are NOT owned by this object.
+///                               get_all_ref() still refers to flat_ (last generate), NOT to `external`.
+///                               To inspect submit() output, build a result over the caller's span.
+/// @note Contract:
+///       - submit(λ, external) updates λ but does NOT change flat_.
+///         Calling get_result() afterwards pairs the new λ with the OLD flat_ —
+///         only meaningful if you knowingly want that; otherwise don't mix.
+///       - Pure submit (never called generate): flat_ is empty, get_result() is not meaningful.
+///         Use lib::math::poisson_distribution<T>(λ) directly, or call generate() first.
+///
+/// @note Reproducibility contract (parallel):
+///       Block k uses blk_seed = seed ^ mix64(k + 1)  (lib::derive_seed), depends ONLY on k.
+///       Grouping is fixed-size chunk; blocks are claimed by atomic fetch_add, never split by W.
+///       => same (seed, total_count, chunk) reproduces bit-for-bit for every pool size W.
+///       Default seed is lib::seed() (non-deterministic); pass an explicit seed for reproducibility.
+
+namespace lib
+{
+	namespace threadpool
+	{
+		template <lib::is_float_point T>
+		class poisson_distribution
+		{
+			static constexpr size_t Default_chunk = 4096;
+
+			lib::thread_runner work;
+			std::mutex submit_mtx_;
+			std::vector<T> flat_;
+			T lambda_{};
+
+			static void check_lambda(T lambda)
+			{
+				if (!(lambda > T(0)) || !std::isfinite(lambda))
+				{
+					throw std::invalid_argument("poisson lambda must be finite and positive");
+				}
+			}
+		public:
+			explicit poisson_distribution(size_t n = std::thread::hardware_concurrency())
+				: work(n == 0 ? 1 : n)
+			{
+				work.start();
+			}
+
+			std::vector<T> generate(T lambda, size_t total_count,
+				uint64_t seed_ = lib::seed(), size_t chunk = Default_chunk)
+			{
+				check_lambda(lambda);
+				if (total_count == 0) { flat_.clear(); return {}; }
+
+				flat_.assign(total_count, T{});
+				lambda_ = lambda;
+				submit(lambda, std::span<T>(flat_), seed_, chunk);
+				return flat_;
+			}
+
+			template <class Span>
+				requires requires(Span s) {
+					{ s.data() } -> std::convertible_to<T*>;
+					{ s.size() } -> std::convertible_to<size_t>;
+			}
+			void submit(T lambda, Span out, uint64_t seed_ = lib::seed(),
+				size_t chunk = Default_chunk)
+			{
+				check_lambda(lambda);
+				if (chunk == 0)
+				{
+					throw std::invalid_argument("poisson chunk must be > 0");
+				}
+				const size_t total_count = static_cast<size_t>(out.size());
+				if (total_count == 0) { return; }
+
+				std::lock_guard<std::mutex> sl(submit_mtx_);
+				const size_t W0 = work.pool_size();
+				if (W0 == 0) { throw std::runtime_error("thread pool is stopped"); }
+
+				// === changed: fixed-size chunk + atomic block claiming (was base/extra split by W) ===
+				const size_t nblk = (total_count + chunk - 1) / chunk;
+				const size_t W = std::max<size_t>(1, std::min(W0, nblk));
+
+				T* const out_data = out.data();
+				lambda_ = lambda;
+				auto next = std::make_shared<std::atomic<size_t>>(0);
+				const uint64_t base_seed = seed_;
+				const size_t total = total_count;
+				const size_t ck = chunk;
+
+				for (size_t w = 0; w < W; ++w)
+				{
+					work.submit([=]
+						{
+							lib::math::poisson_distribution<T> pois(lambda);
+							for (;;)
+							{
+								const size_t blk = next->fetch_add(1, std::memory_order_relaxed);
+								if (blk >= nblk) { break; }
+								const size_t begin = blk * ck;
+								const size_t cnt = std::min(ck, total - begin);
+								auto rng = lib::gen_xoshiro256pp<uint64_t>(
+									lib::derive_seed(base_seed, static_cast<uint64_t>(blk)));
+								for (size_t k = 0; k < cnt; ++k)
+								{
+									out_data[begin + k] = static_cast<T>(pois.sample(rng));
+								}
+							}
+						}
+					);
+				}
+				work.wait_all();
+			}
+
+			class result
+			{
+				std::span<const T> s_;
+				lib::math::poisson_distribution<T> dist_;
+				T lambda_;
+			public:
+				result(std::span<const T> s, T lam) : s_(s), dist_(lam), lambda_(lam) {}
+
+				T pdf(size_t k) const { return dist_.pmf(k); }
+				T cdf(size_t k) const { return dist_.cdf(k); }
+				T log_pdf(size_t k) const { return dist_.log_pdf(k); }
+				T log_cdf(size_t k) const { return dist_.log_cdf(k); }
+				T log_sf(size_t k) const { return dist_.log_sf(k); }
+				T lambda() const noexcept { return lambda_; }
+
+				std::vector<size_t> counts() const
+				{
+					std::vector<size_t> v; v.reserve(s_.size());
+					for (T x : s_) v.push_back(static_cast<size_t>(x));
+					return v;
+				}
+				T log_likelihood() const { return dist_.log_likelihood(counts()); }
+				T score()          const { return dist_.score(counts()); }
+				T score_log_lambda() const { return dist_.score_log_lambda(counts()); }
+				T aic(size_t params = 1) const { return dist_.aic(counts(), params); }
+				T bic(size_t params = 1) const { return dist_.bic(counts(), s_.size(), params); }
+
+				lib::math::poisson_model<T> model() const
+				{
+					lib::math::poisson_model<T> m;
+					std::vector<T> x(s_.begin(), s_.end());
+					m.fit(x);
+					return m;
+				}
+				std::span<const T> get_all_ref() const noexcept { return s_; }
+				size_t   size()  const noexcept { return s_.size(); }
+				bool     empty() const noexcept { return s_.empty(); }
+				const T* begin() const noexcept { return s_.data(); }
+				const T* end()   const noexcept { return s_.data() + s_.size(); }
+			};
+
+			std::span<const T> get_all_ref() const noexcept
+			{
+				return std::span<const T>(flat_);
+			}
+			result get_result() const
+			{
+				return result(std::span<const T>(flat_), lambda_);
+			}
+
+			size_t   size()  const noexcept { return flat_.size(); }
+			bool     empty() const noexcept { return flat_.empty(); }
+			const T* begin() const noexcept { return flat_.data(); }
+			const T* end()   const noexcept { return flat_.data() + flat_.size(); }
+			const T& operator[](size_t i) const noexcept { return flat_[i]; }
+
+			~poisson_distribution() { work.kill(); }
+			poisson_distribution(const poisson_distribution&) = delete;
+			poisson_distribution& operator=(const poisson_distribution&) = delete;
+		};
+	}
+}

@@ -1,0 +1,300 @@
+#pragma once
+
+// montecarlofp_par.h -- parallel Monte Carlo engine
+//   Chunk water-level: paths split into fixed-size chunks, workers atomically claim
+//   (blk, len); block_seed = base_seed ^ mix64(blk+1), independent of W.
+//   thread_runner contract (see thread_runner.h):
+//     - submit() auto-registers the batch on the CALLING thread (thread_local seq range)
+//     - one submit batch pairs with one wait_all() on the SAME thread
+//     - wait_all() rethrows the first task exception (no manual error flags needed)
+//   FIX-1: merge() returns (n, mean, m2), not just mean.
+//   FIX-2: no begin_batch/wait_all(bid) -- those APIs do not exist; use submit+wait_all.
+//   FIX-5: run_until rotates round seed and reports real elapsed time.
+//   FIX-6: one welford slot per logical block => deterministic reduction order.
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <stdexcept>
+#include <thread>
+#include <type_traits>
+#include <utility>
+#include <vector>
+#include "thread_runner.h"
+#include "montecarlofp.h"
+#include "montecarlofp_model.h"
+#include "tools.h"
+#include "welford.h"
+#include "xoshiro256pp.h"
+
+namespace lib
+{
+    namespace threadpool
+    {
+        using lib::math::mcfp_result;
+
+        template <lib::is_float_point T = long double>
+        class montecarlofp
+        {
+        public:
+            static constexpr std::size_t default_chunk = 4096;
+
+            explicit montecarlofp(std::size_t n = std::thread::hardware_concurrency())
+                : work_(n == 0 ? 1 : n), seed_(lib::seed())
+            {
+                work_.start();
+            }
+
+            ~montecarlofp() = default;   // thread_runner::~thread_runner() already calls kill()
+            montecarlofp(const montecarlofp&) = delete;
+            montecarlofp& operator=(const montecarlofp&) = delete;
+
+            void rng_reseed(std::uint64_t s) { seed_.store(s); }
+            std::size_t pool_size() const { return work_.pool_size(); }
+
+            // ---------------- Fn version ----------------
+            template <class Fn>
+                requires std::invocable<Fn&, lib::gen_xoshiro256pp<uint64_t>&>
+            mcfp_result<T> run(std::size_t paths, Fn&& f, T z = T(1.96),
+                std::uint64_t override_seed = 0,
+                std::size_t chunk = default_chunk)
+            {
+                if (paths == 0) { throw std::invalid_argument("mc run: paths must be > 0"); }
+                if (chunk == 0) { throw std::invalid_argument("mc run: chunk must be > 0"); }
+
+                const std::uint64_t base = override_seed ? override_seed : seed_.load();
+                const std::size_t nblk = (paths + chunk - 1) / chunk;
+                const std::size_t W = std::max<std::size_t>(1, std::min(work_.pool_size(), nblk));
+
+                std::vector<lib::math::welford<T>> partials(nblk);
+                std::atomic<std::size_t> next{ 0 };
+                const auto t0 = std::chrono::high_resolution_clock::now();
+
+                for (std::size_t i = 0; i < W; ++i)
+                {
+                    work_.submit([&]        
+                        {
+                            for (;;)
+                            {
+                                const std::size_t blk = next.fetch_add(1);
+                                if (blk >= nblk) { break; }
+                                const std::size_t lo = blk * chunk;
+                                const std::size_t len = std::min(chunk, paths - lo);
+                                const std::uint64_t bseed = base ^ lib::mix64(static_cast<uint64_t>(blk) + 1);
+                                lib::gen_xoshiro256pp<uint64_t> rng(bseed);
+                                for (std::size_t j = 0; j < len; ++j)
+                                {
+                                    T v = f(rng);
+                                    lib::check_isinf_or_isnan(v);
+                                    partials[blk].incoming(v);
+                                }
+                            }
+                        }
+                    );
+                }
+                work_.wait_all();   // rethrows worker exceptions; no half-baked result
+
+                const acc a = merge(partials); 
+                return finish(a.mean, a.m2, a.n, elapsed_ms_since(t0), z);
+            }
+
+            // ---------------- model version ----------------
+            template <class Model, class Payoff>
+                requires std::is_base_of_v<lib::math::mc_model<T>, Model>&&
+            std::is_base_of_v<lib::math::mc_payoff<T>, Payoff>
+                mcfp_result<T> run(std::size_t paths, const Model& mdl, const Payoff& pay,
+                    const lib::math::mc_config<T>& cfg = {},
+                    std::uint64_t override_seed = 0,
+                    std::size_t chunk = default_chunk)
+            {
+                const lib::math::mc_config<T> c = cfg;
+                return run_impl(paths, chunk, override_seed, c.z,
+                    [&](auto& rng, auto& scratch) { return lib::math::eval_path(mdl, pay, c, rng, scratch); });
+            }
+
+            template <class Model, class Payoff>
+                requires std::is_base_of_v<lib::math::mc_model<T>, Model>&&
+            std::is_base_of_v<lib::math::mc_payoff<T>, Payoff>
+                mcfp_result<T> run_many(std::size_t batches, std::size_t per_batch,
+                    const Model& mdl, const Payoff& pay,
+                    const lib::math::mc_config<T>& cfg = {})
+            {
+                if (batches == 0 || per_batch == 0)
+                {
+                    throw std::invalid_argument("mc run_many: batches/per_batch must be > 0");
+                }
+                const lib::math::mc_config<T> c = cfg;
+                return run_impl(batches * per_batch, per_batch, 0, c.z,
+                    [&](auto& rng, auto& scratch) { return lib::math::eval_path(mdl, pay, c, rng, scratch); });
+            }
+
+            template <class Model, class Payoff>
+                requires std::is_base_of_v<lib::math::mc_model<T>, Model>&&
+            std::is_base_of_v<lib::math::mc_payoff<T>, Payoff>
+                mcfp_result<T> run_until(T rel_eps, std::size_t min_paths, std::size_t chunk,
+                    const Model& mdl, const Payoff& pay,
+                    const lib::math::mc_config<T>& cfg = {},
+                    std::size_t max_paths = 10'000'000, T abs_eps = T(1e-8))
+            {
+                if (!(rel_eps > T(0)) || chunk == 0 || max_paths == 0 || min_paths > max_paths)
+                {
+                    throw std::invalid_argument("mc run_until: bad arguments");
+                }
+                const lib::math::mc_config<T> c = cfg;
+                return run_until_impl(rel_eps, min_paths, chunk, max_paths, abs_eps, c.z,
+                    [&](auto& rng, auto& scratch) { return lib::math::eval_path(mdl, pay, c, rng, scratch); });
+            }
+
+        private:
+            struct acc
+            {
+                std::size_t n = 0;
+                T mean = T(0);
+                T m2 = T(0);
+            };
+
+            template <class Path>
+            mcfp_result<T> run_impl(std::size_t paths, std::size_t chunk, std::uint64_t override_seed,
+                T z, Path&& path)
+            {
+                if (paths == 0) { throw std::invalid_argument("mc: paths must be > 0"); }
+                if (chunk == 0) { throw std::invalid_argument("mc: chunk must be > 0"); }
+                const std::uint64_t base = override_seed ? override_seed : seed_.load();
+                const std::size_t nblk = (paths + chunk - 1) / chunk;
+                const std::size_t W = std::max<std::size_t>(1, std::min(work_.pool_size(), nblk));
+                std::vector<lib::math::welford<T>> partials(nblk);
+                std::atomic<std::size_t> next{ 0 };
+                const auto t0 = std::chrono::high_resolution_clock::now();
+
+                for (std::size_t i = 0; i < W; ++i)
+                {
+                    work_.submit([&]                  // ★2
+                        {
+                            std::vector<T> scratch(2);
+                            for (;;)
+                            {
+                                const std::size_t blk = next.fetch_add(1);
+                                if (blk >= nblk) { break; }
+                                const std::size_t lo = blk * chunk;
+                                const std::size_t len = std::min(chunk, paths - lo);
+                                lib::gen_xoshiro256pp<uint64_t> rng(base ^ lib::mix64(static_cast<uint64_t>(blk) + 1));
+                                for (std::size_t j = 0; j < len; ++j)
+                                {
+                                    T v = path(rng, scratch);
+                                    lib::check_isinf_or_isnan(v);
+                                    partials[blk].incoming(v);   
+                                }
+                            }
+                        }
+                    );
+                }
+                work_.wait_all();  
+
+                const acc a = merge(partials);
+                return finish(a.mean, a.m2, a.n, elapsed_ms_since(t0), z);
+            }
+
+            template <class Path>
+            mcfp_result<T> run_until_impl(T rel_eps, std::size_t min_paths, std::size_t chunk,
+                std::size_t max_paths, T abs_eps, T z, Path&& path)
+            {
+                const auto t0 = std::chrono::high_resolution_clock::now();
+                const std::uint64_t base = seed_.load();
+
+                std::size_t done = 0;
+                std::size_t round = 0;
+                T mean = T(0);
+                T m2 = T(0);
+
+                while (done < max_paths)
+                {
+                    const std::size_t take = std::min(chunk, max_paths - done);
+                    const std::uint64_t rseed = base ^ lib::mix64(static_cast<std::uint64_t>(round) + 1);
+                    ++round;
+
+                    const std::size_t inner_chunk = std::max<std::size_t>(1, take / work_.pool_size());
+                    const auto one = run_impl(take, inner_chunk, rseed, z, path);
+
+                    const std::size_t nb = one.paths;
+                    const T mb = one.price;
+                    const T m2b = (nb < 2) ? T(0)
+                        : one.se * one.se * static_cast<T>(nb) * static_cast<T>(nb - 1);
+
+                    if (done == 0)
+                    {
+                        mean = mb; m2 = m2b;
+                    }
+                    else
+                    {
+                        const T wA = static_cast<T>(done);
+                        const T wB = static_cast<T>(nb);
+                        const T wN = static_cast<T>(done + nb);
+                        const T d = mb - mean;
+                        m2 = m2 + m2b + d * d * wA * wB / wN;
+                        mean = mean + d * wB / wN;
+                    }
+                    done += nb;
+
+                    if (done >= min_paths)
+                    {
+                        const T se = (done > 1)
+                            ? std::sqrt(m2 / static_cast<T>(done - 1) / static_cast<T>(done))
+                            : std::numeric_limits<T>::infinity();
+
+                        if (z * se <= rel_eps * std::fabs(mean) + abs_eps) { break; }
+                    }
+                }
+                return finish(mean, m2, done, elapsed_ms_since(t0), z);
+            }
+
+            // FIX-1: return the full triple, not just mean
+            static acc merge(const std::vector<lib::math::welford<T>>& partials)
+            {
+                acc a;
+                for (const auto& w : partials)
+                {
+                    const std::size_t nb = static_cast<std::size_t>(w.count_result());
+                    if (nb == 0) { continue; }
+                    const T mb = w.mean_result();
+                    const T m2b = (nb < 2) ? T(0) : w.variance_result() * static_cast<T>(nb - 1);
+                    if (a.n == 0)
+                    {
+                        a.n = nb; a.mean = mb; a.m2 = m2b;
+                    }
+                    else
+                    {
+                        const T wA = static_cast<T>(a.n);
+                        const T wB = static_cast<T>(nb);
+                        const T wN = wA + wB;
+                        const T d = mb - a.mean;
+                        a.m2 = a.m2 + m2b + d * d * wA * wB / wN;
+                        a.mean = a.mean + d * wB / wN;
+                        a.n += nb;
+                    }
+                }
+                return a;
+            }
+
+            static mcfp_result<T> finish(T mean, T m2, std::size_t n, T ms, T z)
+            {
+                const T var = (n > 1) ? m2 / static_cast<T>(n - 1) : T(0);
+                const T se = std::sqrt(var / static_cast<T>(n));
+                return { mean, se, mean - z * se, mean + z * se, n, ms };
+            }
+
+            template <class Clock>
+            static T elapsed_ms_since(const std::chrono::time_point<Clock>& t0)
+            {
+                return static_cast<T>(std::chrono::duration_cast<std::chrono::duration<T, std::milli>>(
+                    Clock::now() - t0).count());
+            }
+
+            thread_runner work_;
+            std::atomic<std::uint64_t> seed_;
+        };
+    }
+}

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>decisioncpp / stat — C++20 统计计算底座</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --fg:#e6edf3; --dim:#8b949e; --acc:#58a6ff; --ok:#3fb950; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+         font:16px/1.75 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:56px 24px 80px; }
+  h1 { font-size:2.1rem; margin:0 0 8px; letter-spacing:.5px; }
+  h1 span { color:var(--acc); }
+  .sub { color:var(--dim); margin:0 0 28px; }
+  .badges { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 40px; }
+  .b { background:var(--card); border:1px solid #30363d; border-radius:6px;
+       padding:5px 12px; font-size:.86rem; color:var(--dim); }
+  .b b { color:var(--fg); font-weight:600; }
+  h2 { font-size:1.25rem; margin:44px 0 14px; padding-bottom:8px;
+       border-bottom:1px solid #30363d; color:var(--acc); }
+  p { margin:0 0 14px; }
+  ul { padding-left:22px; margin:0 0 14px; }
+  li { margin:6px 0; }
+  code { background:#1f2630; padding:2px 6px; border-radius:4px;
+         font-family:Consolas,"Courier New",monospace; font-size:.9em; }
+  .box { background:var(--card); border:1px solid #30363d; border-left:3px solid var(--acc);
+         border-radius:6px; padding:16px 20px; margin:0 0 20px; }
+  .box.ok { border-left-color:var(--ok); }
+  table { width:100%; border-collapse:collapse; margin:0 0 18px; font-size:.93rem; }
+  th,td { text-align:left; padding:9px 12px; border-bottom:1px solid #30363d; }
+  th { color:var(--dim); font-weight:600; }
+  .dim { color:var(--dim); font-size:.9rem; }
+  footer { margin-top:56px; padding-top:20px; border-top:1px solid #30363d;
+           color:var(--dim); font-size:.9rem; }
+  a { color:var(--acc); text-decoration:none; } a:hover { text-decoration:underline; }
+</style>
+</head>
+<body>
+<main>
+  <h1><span>decisioncpp</span> / stat</h1>
+  <p class="sub">C++20 header-only 统计计算底座：零依赖、零构建、跨平台逐位可复现。</p>
+
+  <div class="badges">
+    <div class="b"><b>C++20</b> / header-only</div>
+    <div class="b"><b>3800</b> 行有效代码</div>
+    <div class="b"><b>20</b> 个自包含头</div>
+    <div class="b"><b>103 / 103</b> ALL GREEN</div>
+    <div class="b"><b>MSVC ≡ GCC</b> 逐位一致</div>
+    <div class="b"><b>MIT</b></div>
+  </div>
+
+  <h2>它算什么</h2>
+  <p>面向金融统计与推断场景的基础实现：正态 / 泊松分布与模型拟合、bootstrap 与经验分布、OLS / Ridge / WLS 与回归 bootstrap、Monte Carlo 定价，以及把它们全部并行化的执行层。</p>
+  <div class="box">
+    <p style="margin:0 0 8px"><b>Black–Scholes 解析对表（示例）</b></p>
+    <table>
+      <tr><th>口径</th><th>价格</th><th>标准误 / 95% CI</th></tr>
+      <tr><td>解析 call</td><td><code>10.450584</code></td><td>—</td></tr>
+      <tr><td>MC（Fn 版）</td><td><code>10.408689</code></td><td>se 0.032919 · [10.344167, 10.473211]</td></tr>
+      <tr><td>MC（model 版）</td><td><code>10.387997</code></td><td>se 0.032824</td></tr>
+    </table>
+    <p class="dim" style="margin:0">两版 MC 均落在解析价 95% CI 内；<code>run_until</code> 自适应收敛在 20000 paths 停止。</p>
+  </div>
+  <p>bootstrap 侧提供 <code>process()</code> 的标准误 <code>sd/√B</code>、分位数 CI 与 basic interval；抽样均值与方差、MLE 修正、cdf/quantile 互逆等均有对表断言。</p>
+
+  <h2>工程骨架</h2>
+  <ul>
+    <li><b>单池 + 批次隔离</b>：所有 <code>_par</code> 共用一个 <code>thread_runner</code>，提交区间与异常归属按批次绑定，支持 <code>stop_token</code> 协作取消与 <code>kill()</code> 终态。</li>
+    <li><b>种子派生单层化</b>：<code>derive_seed(master, id) = master ^ mix64(id+1)</code>，xoshiro256pp 每流独立、互不碰撞。</li>
+    <li><b>同一 <code>blk</code> 既定种子，也定归约序</b>：领块号同时决定随机流与归约槽位，因此 W=1/2/4/8 结果一致，且不随线程调度漂移。</li>
+    <li><b>跨平台逐位一致</b>：MSVC 与 GCC 两套环境跑出同一组数字，例如 MC 跨 W 价格 <code>0.500769422955</code> ×4。</li>
+  </ul>
+  <div class="box ok">
+    <p style="margin:0">103 条断言覆盖 RNG 底座、Welford 合并、matrix、分布与模型、回归、Monte Carlo、并发引擎、跨 W 可复现契约与共享池场景；20 个子头逐个自包含校验，3 个 TU 同时 include 无 ODR 冲突。</p>
+  </div>
+
+  <h2>AI 使用与质量闭环</h2>
+  <p>本项目采用明确的人机分工：<b>AI 只做数学实现的编写与交叉审查</b>，架构、接口、契约、测试闭环与最终调试由人定义。</p>
+  <ul>
+    <li>两套互不关联的模型<b>独立审查</b>，不让互看结论，避免同向偏与从众；</li>
+    <li><b>共识才合入</b>，但共识只证明"它俩同意"——再由解析解、对表测试与逐位一致契约作为外部锚裁决；</li>
+    <li>人 holding 全局不变量：签名、线程归属、归约顺序、跨平台一致性。</li>
+  </ul>
+  <p class="dim">数学公式封闭、有标准答案，是概率分布最窄的一档；而跨模块契约错了会连锁传染且静默给"差不多对"的值。这套流程把 AI 放在前者，用结构挡住后者。</p>
+
+  <h2>修正记录</h2>
+  <ul>
+    <li><code>qr_ls</code>：拆开复用数组，修正 OLS 截距 / σ² 与 Ridge、WLS 下游读数；</li>
+    <li><code>montecarlofp_par</code>：归约槽位按块号而非 worker 分配，消除重复跑的末位漂移。</li>
+  </ul>
+
+  <footer>
+    <a href="https://github.com/MensuraStat/decisioncpp">View on GitHub →</a>
+    · header-only，使用只需 <code>/std:c++20</code> 与 <code>-I stat</code>（或 <code>-std=c++20 -pthread</code>）
+    · MIT License
+  </footer>
+</main>
+</body>
+</html>

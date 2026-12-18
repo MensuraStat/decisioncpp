@@ -25,7 +25,7 @@
 ///   reentrant, one runner at a time per thread. Violations throw logic_error.
 ///   kill() is idempotent and terminal; already-running tasks finish, queued
 ///   ones are abandoned (abandon()) and marked settled; pending errors are
-///   cleared, so a following wait_all() returns without rethrowing.
+///   cleared, so a following wait_all() returns without rethrowing./
 
 namespace lib
 {

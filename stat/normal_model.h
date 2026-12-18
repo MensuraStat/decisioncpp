@@ -13,7 +13,7 @@
 ///@note Model + fitting layer: holds (μ, σ) and n_; enters the fitted state after fit() is called.
 ///       Equivalent to poisson_model: both fit(x) and fit(welford) go through Welford's
 ///       online variance (fit(x) feeds a welford first), with sigma MLE = s²·(n−1)/n.
-///       getters / sample throw logic_error if parameters are not fitted.
+///       getters / sample throw logic_error if parameters are not fitted./
 
 namespace lib
 {

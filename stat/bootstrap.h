@@ -23,7 +23,7 @@
 ///         bitwise identity with the serial stream needs one block plus the
 ///         correspondingly derived seed.
 ///   Reuse: reset() reuses capacity, release() truly frees memory; sorted in process() is a snapshot,
-///         merge() reorders it and clears get_all (only sorted carries forward)
+///         merge() reorders it and clears get_all (only sorted carries forward)/
 
 namespace lib
 {

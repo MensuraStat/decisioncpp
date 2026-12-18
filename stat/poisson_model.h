@@ -1,5 +1,7 @@
 #pragma once
 
+/* model*/
+
 #include <cmath>
 #include <stdexcept>
 #include "poisson.h"

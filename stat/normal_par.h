@@ -26,7 +26,7 @@
 ///       Block k uses blk_seed = seed ^ mix64(k + 1)  (lib::derive_seed), depends ONLY on k.
 ///       Grouping is fixed-size chunk; blocks are claimed by atomic fetch_add, never split by W.
 ///       => same (seed, total_count, chunk) reproduces bit-for-bit for every pool size W.
-///       Default seed is lib::seed() (non-deterministic); pass an explicit seed for reproducibility.
+///       Default seed is lib::seed() (non-deterministic); pass an explicit seed for reproducibility. /
 
 namespace lib
 {

@@ -10,7 +10,7 @@
 //   FIX-1: merge() returns (n, mean, m2), not just mean.
 //   FIX-2: no begin_batch/wait_all(bid) -- those APIs do not exist; use submit+wait_all.
 //   FIX-5: run_until rotates round seed and reports real elapsed time.
-//   FIX-6: one welford slot per logical block => deterministic reduction order.
+//   FIX-6: one welford slot per logical block => deterministic reduction order./
 
 #include <algorithm>
 #include <atomic>

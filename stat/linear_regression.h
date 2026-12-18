@@ -45,7 +45,7 @@ namespace lib
         //   log_likelihood    -> concentrated ell(beta, sigma2)
         //   score / aic / bic -> same surface as normal.h / poisson.h
         //   sample(rng, X)    -> y* = X beta + N(0, sigma2), Box-Muller from uniform01()
-        //   w empty -> OLS ; w non-empty -> WLS ; lambda > 0 -> ridge (intercept free)
+        //   w empty -> OLS ; w non-empty -> WLS ; lambda > 0 -> ridge (intercept free) /
         // =====================================================================
         template <lib::is_float_point T>
         class ols_regression

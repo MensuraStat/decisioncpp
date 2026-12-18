@@ -102,7 +102,7 @@ namespace lib
 				}
 				return result;
 			}
-			/* Intersection */
+			/* Intersection /*/
 			matrix<T> elementwise_min(const matrix<T>& other) const
 			{
 				if (this->x != other.x || this->y != other.y)

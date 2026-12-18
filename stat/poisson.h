@@ -18,7 +18,7 @@
 ///          the threshold is fixed during construction, and samples are assigned only once.
 ///        Hard contract: uniform01() ∈ (0,1), must not return 0 or 1; both methods share this.
 ///        The rng overload clamps a 0 draw to numeric_limits<T>::min() as a defensive fallback.
-///        The statistics layer (log_likelihood / score / aic / bic) only recognizes (λ, n, k), not the fitted state.
+///        The statistics layer (log_likelihood / score / aic / bic) only recognizes (λ, n, k), not the fitted state./
 
 namespace lib
 {

@@ -91,7 +91,7 @@ namespace lib
 	concept is_contiguous_container = is_resampleable<C> || is_borrowed_view<C>;
 
 	// Output container: constructible from the iterator/sentinel pair that
-	// bootstrap actually passes (storage.begin(), storage.end()).
+	// bootstrap actually passes (storage.begin(), storage.end()). /
 	template <class C, class S>
 	concept is_output_container = requires(std::ranges::iterator_t<const S> first,
 		std::ranges::sentinel_t<const S> last) {

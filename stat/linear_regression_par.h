@@ -14,7 +14,7 @@
 ///       beta_hat / sd / mcse / bias / ci / basic_ci / replicates / failed
 ///     `se` is only a compatibility alias of sd (never sd/sqrt(B)).
 ///
-/// @note Ownership: get_all_ref()/get_result() borrow flat_, valid until next run().
+/// @note Ownership: get_all_ref()/get_result() borrow flat_, valid until next run()./
 
 #include <vector>
 #include <thread>

@@ -15,7 +15,7 @@
 ///   δ= μ_B − μ_A
 ///   n = n_A + n_B
 ///   μ = (n_A·μ_A + n_B·μ_B) / n
-///   M2 = M2_A + M2_B + δ²·(n_A·n_B) / n
+///   M2 = M2_A + M2_B + δ²·(n_A·n_B) / n   *
 
 namespace lib
 {

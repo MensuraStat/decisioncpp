@@ -43,7 +43,7 @@ namespace lib
 
 		seed_ ^= reinterpret_cast<uint64_t>(&seed_);
 
-		// SplitMix64 finalizer
+		// SplitMix64 finalizer /
 		seed_ ^= seed_ >> 33;
 		seed_ *= 0xff51afd7ed558ccd;
 		seed_ ^= seed_ >> 33;

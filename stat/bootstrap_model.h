@@ -1,5 +1,7 @@
 #pragma once
 
+/* model */
+
 #include <algorithm>
 #include <cmath>
 #include "xoshiro256pp.h"

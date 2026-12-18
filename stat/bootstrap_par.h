@@ -36,7 +36,7 @@
 ///   Two threads calling fit() concurrently may read each other's
 ///   resample buffer. batch_mtx_ covers run_pipeline internally but
 ///   releases before fit() reads flat_. Callers MUST serialize fit()
-///   externally, or use fit_with() which holds batch_mtx_ throughout.
+///   externally, or use fit_with() which holds batch_mtx_ throughout./
 
 namespace lib
 {

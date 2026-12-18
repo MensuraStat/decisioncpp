@@ -2,7 +2,7 @@
 //  decisioncpp / stat  —  comprehensive test suite (C++20, no build system)
 //  Build: g++ -std=c++20 -O2 -pthread -I<lib root> test_all.cpp -o test_all
 //  Covers: tools/RNG, welford, matrix, normal, poisson, bootstrap, regression,
-//          Monte Carlo, thread_runner, and the cross-W reproducibility contract.
+//          Monte Carlo, thread_runner, and the cross-W reproducibility contract./
 // =============================================================================
 #include "stat/all.h"
 

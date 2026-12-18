@@ -35,7 +35,7 @@
 /// * Also recommended for new users.
 /// ============================================================ 
 /// Simply #include "stat/all.h" (or the specific header you need) and build YOUR
-/// code with C++20. No CMake, no third-party libs, no platform APIs required.
+/// code with C++20. No CMake, no third-party libs, no platform APIs required./
 
 /* Underlying Tools & Mathematical Tools */
 #include "tools.h"

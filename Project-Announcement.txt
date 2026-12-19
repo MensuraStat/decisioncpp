@@ -1,0 +1,19 @@
+Regarding AI usage :
+ AI is used in this project for project reviews, code review, and supplementary
+ notes; it is not used to write the library itself (the stat/ directory).
+
+ At the same time, the author welcomes the use of AI to review code here, and
+ frequently uses AI to review code or supplementary notes.
+ Prerequisite:
+   Everyone must carefully review AI suggestions and AI-generated code.
+     Reason: AI is at its core a probabilistic machine, which may sometimes make mistakes.
+
+ The author refuses to directly use AI-generated code in the repository; any
+ AI-generated code that enters it goes through the following path:
+   code under test/ was generated with the hy4 model and the deepseek model,
+   reviewed multiple times by both models and the author, compiled and run under
+   GCC, then independently compiled and cross-checked under MSVC by the
+   author, with the verified output attached as a comment at the end of each file.
+
+You are very welcome to join us in building this project.
+                                                                    ------ form mensurastat

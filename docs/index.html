@@ -1,44 +1,141 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>C++20 Statistics Library</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>decisioncpp</title>
   <style>
-    :root { --bg:#0d1117; --card:#161b22; --fg:#e6edf3; --dim:#8b949e; --acc:#58a6ff; }
-    * { box-sizing:border-box; }
-    body { margin:0; background:var(--bg); color:var(--fg);
-           font:16px/1.75 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; }
-    main { max-width:880px; margin:0 auto; padding:56px 24px 80px; }
-    h1 { font-size:2.1rem; margin:0 0 8px; letter-spacing:.5px; }
-    h2 { font-size:1.25rem; margin:40px 0 14px; padding-bottom:8px;
-         border-bottom:1px solid #30363d; color:var(--acc); }
-    .sub { color:var(--dim); margin:0 0 14px; }
-    .urls { background:var(--card); border:1px solid #30363d; border-left:3px solid var(--acc);
-            border-radius:6px; padding:14px 20px; margin:0 0 36px; }
-    .urls p { margin:4px 0; }
-    .urls .label { color:var(--dim); font-size:.85rem; margin-right:10px; }
-    code { background:#1f2630; padding:2px 6px; border-radius:4px;
-           font-family:Consolas,"Courier New",monospace; font-size:.9em; }
-    ul { padding-left:22px; }
-    li { margin:6px 0; }
-    a { color:var(--acc); text-decoration:none; } a:hover { text-decoration:underline; }
-    footer { margin-top:56px; padding-top:20px; border-top:1px solid #30363d;
-             color:var(--dim); font-size:.9rem; }
+    :root {
+      --bg: #ffffff; --fg: #111827; --muted: #6b7280;
+      --card: #f8fafc; --border: #e5e7eb; --accent: #2563eb;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b0f14; --fg: #e5e7eb; --muted: #94a3b8;
+        --card: #111827; --border: #1f2937; --accent: #60a5fa;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--fg);
+      font: 15px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    main { max-width: 900px; margin: 0 auto; padding: 56px 20px 40px; }
+
+    .hero { text-align: center; }
+    .eyebrow {
+      margin: 0 0 10px;
+      font-size: 0.82rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    h1 {
+      font-size: 2.5rem;
+      line-height: 1.15;
+      margin: 0 0 12px;
+      letter-spacing: -0.03em;
+      text-align: center;
+    }
+    .lead {
+      max-width: 680px;
+      margin: 0 auto 20px;
+      color: var(--muted);
+      text-align: center;
+    }
+    .meta {
+      display: flex; flex-wrap: wrap; justify-content: center;
+      gap: 8px; margin: 18px 0 24px;
+    }
+    .meta span {
+      font-size: 0.78rem; padding: 4px 10px; border-radius: 999px;
+      background: var(--card); border: 1px solid var(--border); color: var(--muted);
+    }
+    .actions {
+      display: flex; flex-wrap: wrap; justify-content: center;
+      gap: 10px; margin: 18px 0 0;
+    }
+    .btn {
+      display: inline-block; padding: 8px 14px; border-radius: 8px;
+      border: 1px solid var(--border); color: var(--fg); background: var(--card);
+      font-size: 0.9rem; text-decoration: none;
+    }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .community {
+      margin-top: 44px;
+      padding: 16px 18px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--card);
+    }
+    .community h2 {
+      font-size: 0.98rem;
+      margin: 0 0 8px;
+      color: var(--fg);
+    }
+    .community ul {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+    .community li { margin: 4px 0; }
+
+    .license {
+      margin-top: 24px; padding-top: 16px;
+      border-top: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; justify-content: center;
+      align-items: center; gap: 8px;
+      color: var(--muted); font-size: 0.85rem;
+    }
   </style>
 </head>
 <body>
 <main>
-  <h1>C++20 Statistics Library</h1>
-  <p class="sub">decisioncpp / stat — header-only, zero build, bit-for-bit reproducible across MSVC and GCC.</p>
+  <section class="hero">
+    <p class="eyebrow">Welcome</p>
+    <h1>decisioncpp</h1>
+    <p class="lead">
+      Repository guide for a header-only C++20 statistics library focused on
+      <strong>numerical stability</strong>, <strong>bit-for-bit reproducibility</strong>,
+      and <strong>zero build dependencies</strong>.
+    </p>
 
-  <div class="urls">
-    <p><span class="label">Repository</span><a href="https://github.com/MensuraStat/decisioncpp">https://github.com/MensuraStat/decisioncpp</a></p>
-    <p><span class="label">Site</span><a href="https://menurastat.github.io/decisioncpp/">https://menurastat.github.io/decisioncpp/</a></p>
+    <div class="meta">
+      <span>C++20</span>
+      <span>Header-only</span>
+      <span>Standard library only</span>
+      <span>MIT</span>
+      <span>Built-in thread pool</span>
+    </div>
+
+    <div class="actions">
+      <a class="btn primary" href="https://github.com/MensuraStat/decisioncpp">Repository</a>
+      <a class="btn" href="https://github.com/MensuraStat/decisioncpp/tree/master/stat">stat/</a>
+      <a class="btn" href="https://github.com/MensuraStat/decisioncpp/tree/master/test">test/</a>
+    </div>
+  </section>
+
+  <section class="community">
+    <h2>Community Notice</h2>
+    <ul>
+      <li>Early-stage project under active development; public APIs may change before a stable release.</li>
+      <li>Bug reports, numerical edge cases, and compiler feedback are welcome via <a href="https://github.com/MensuraStat/decisioncpp/issues">GitHub Issues</a>.</li>
+      <li>For reproducibility reports, please include compiler version, flags, seed, and worker count.</li>
+    </ul>
+  </section>
+
+  <div class="license">
+    <span>License: MIT</span>
+    <span>·</span>
+    <a href="https://github.com/MensuraStat/decisioncpp/blob/master/LICENSE.txt">LICENSE.txt</a>
+    <span>·</span>
+    <span>Copyright (c) 2026 MensuraStat</span>
   </div>
-  <footer>
-    <a href="https://github.com/MensuraStat/decisioncpp">View on GitHub →</a>
-  </footer>
 </main>
 </body>
 </html>

@@ -14,6 +14,6 @@ Regarding AI usage :
    reviewed multiple times by both models and the author, compiled and run under
    GCC, then independently compiled and cross-checked under MSVC by the
    author, with the verified output attached as a comment at the end of each file.
-
+   
 You are very welcome to join us in building this project.
-                                                                    ------ form mensurastat
+                                                                    ------ from mensurastat

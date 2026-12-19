@@ -100,8 +100,8 @@ namespace lib
                     nrm = std::sqrt(nrm);
                     if (!(nrm > tiny))
                         throw std::runtime_error("qr_ls: rank deficient (columns nearly collinear)");
-                    rd[k] = nrm;   
-                    R[k][k] = nrm;  
+                    rd[k] = nrm;
+                    R[k][k] = nrm;
                     const T inv = T(1) / nrm;
                     for (size_t row = 0; row < n; ++row) Q[k][row] *= inv;
                 }
@@ -115,8 +115,8 @@ namespace lib
                 for (size_t ii = p; ii-- > 0; )
                 {
                     T s = qt_y[ii];
-                    for (size_t j = ii + 1; j < p; ++j) s -= R[ii][j] * beta[j]; 
-                    beta[ii] = s / rd[ii];   
+                    for (size_t j = ii + 1; j < p; ++j) s -= R[ii][j] * beta[j];
+                    beta[ii] = s / rd[ii];
                 }
                 return qr_result{ std::move(beta), std::move(rd) };
             }
@@ -158,7 +158,7 @@ namespace lib
                     const T e = y[i] - fitted[i];
                     rss_w += (w.empty() ? T(1) : w[i]) * e * e;
                 }
-                return parameter{ q.beta, rss_w / sw, log_det, sw, has_intercept };
+                return parameter{ q.beta, sane_variance(y, rss_w / sw), log_det, sw, has_intercept };
             }
 
             void fit_inplace(const matrix<T>& X, const std::vector<T>& y,
@@ -181,6 +181,7 @@ namespace lib
             T log_likelihood(const std::vector<T>& y, const std::vector<T>& w = {}) const
             {
                 ensure_fitted();
+                require_variance();
                 static constexpr T PI = 3.14159265358979323846;
                 T sw = T(0);
                 if (w.empty()) sw = static_cast<T>(y.size());
@@ -195,6 +196,7 @@ namespace lib
                 const std::vector<T>& w = {}, T lambda = T(0)) const
             {
                 ensure_fitted();
+                require_variance();
                 const size_t n = X.rows(), p = X.cols();
                 if (y.size() != n || (!w.empty() && w.size() != n))
                     throw std::invalid_argument("score: size mismatch");
@@ -297,7 +299,7 @@ namespace lib
                 {
                     log_det += T(2) * std::log(q.rdiag[j] * scale[j]);
                 }
-                return parameter{ std::move(q.beta), rss_w / sw, log_det, sw, has_intercept };
+                return parameter{ std::move(q.beta), sane_variance(y, rss_w / sw), log_det, sw, has_intercept };
             }
             static std::vector<T> raw_predict(const matrix<T>& X, const std::vector<T>& beta)
             {
@@ -305,6 +307,28 @@ namespace lib
                 for (size_t i = 0; i < X.rows(); ++i)
                     for (size_t j = 0; j < X.cols(); ++j) out[i] += X(i, j) * beta[j];
                 return out;
+            }
+
+            // @note Contract (degenerate fits): an exact fit has sigma2 = 0 by
+            // definition, but rounding leaves a tiny nonzero RSS_w / sw whose size
+            // depends on precision; log(sigma2) and 1/sigma2 then produce +/-inf or
+            // absurd likelihood/AIC/score values. sane_variance() restores such a
+            // numerically-zero variance to the mathematical 0 (relative to the y
+            // scale), and require_variance() rejects the degenerate case instead of
+            // returning a fabricated finite likelihood.
+            static T sane_variance(const std::vector<T>& y, T s2)
+            {
+                T scale = T(0);
+                for (T v : y) scale = std::max(scale, std::fabs(v));
+                if (!(scale > T(0))) scale = T(1);
+                if (!(s2 > T(0)) || !std::isfinite(s2)) return T(0);
+                return s2 <= std::numeric_limits<T>::epsilon() * scale * scale ? T(0) : s2;
+            }
+
+            void require_variance() const
+            {
+                if (!(param_.sigma2 > T(0)) || !std::isfinite(param_.sigma2))
+                    throw std::logic_error("ols_regression: degenerate fit (sigma2 effectively zero); likelihood/score undefined");
             }
 
             void ensure_fitted() const

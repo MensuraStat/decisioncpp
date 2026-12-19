@@ -16,6 +16,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -58,10 +59,11 @@ namespace lib
 
             // ---------------- Fn version ----------------
             template <class Fn>
-                requires std::invocable<Fn&, lib::gen_xoshiro256pp<uint64_t>&>
-            mcfp_result<T> run(std::size_t paths, Fn&& f, T z = T(1.96),
-                std::uint64_t override_seed = 0,
-                std::size_t chunk = default_chunk)
+                requires std::invocable<Fn&, lib::gen_xoshiro256pp<uint64_t>&>&&
+            std::copy_constructible<std::decay_t<Fn>>
+                mcfp_result<T> run(std::size_t paths, Fn&& f, T z = T(1.96),
+                    std::uint64_t override_seed = 0,
+                    std::size_t chunk = default_chunk)
             {
                 if (paths == 0) { throw std::invalid_argument("mc run: paths must be > 0"); }
                 if (chunk == 0) { throw std::invalid_argument("mc run: chunk must be > 0"); }
@@ -74,9 +76,13 @@ namespace lib
                 std::atomic<std::size_t> next{ 0 };
                 const auto t0 = std::chrono::high_resolution_clock::now();
 
+                // @note Contract: each worker owns one copy of the callable; the
+                // caller's object is never touched. State shared inside Fn itself
+                // (e.g. a std::shared_ptr member) still needs user-side sync.
+                std::decay_t<Fn> fn(std::forward<Fn>(f));
                 for (std::size_t i = 0; i < W; ++i)
                 {
-                    work_.submit([&]        
+                    work_.submit([&, fn]() mutable
                         {
                             for (;;)
                             {
@@ -88,7 +94,7 @@ namespace lib
                                 lib::gen_xoshiro256pp<uint64_t> rng(bseed);
                                 for (std::size_t j = 0; j < len; ++j)
                                 {
-                                    T v = f(rng);
+                                    T v = fn(rng);
                                     lib::check_isinf_or_isnan(v);
                                     partials[blk].incoming(v);
                                 }
@@ -98,7 +104,7 @@ namespace lib
                 }
                 work_.wait_all();   // rethrows worker exceptions; no half-baked result
 
-                const acc a = merge(partials); 
+                const acc a = merge(partials);
                 return finish(a.mean, a.m2, a.n, elapsed_ms_since(t0), z);
             }
 
@@ -186,13 +192,13 @@ namespace lib
                                 {
                                     T v = path(rng, scratch);
                                     lib::check_isinf_or_isnan(v);
-                                    partials[blk].incoming(v);   
+                                    partials[blk].incoming(v);
                                 }
                             }
                         }
                     );
                 }
-                work_.wait_all();  
+                work_.wait_all();
 
                 const acc a = merge(partials);
                 return finish(a.mean, a.m2, a.n, elapsed_ms_since(t0), z);

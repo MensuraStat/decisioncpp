@@ -280,7 +280,18 @@ namespace lib
 				matrix<T> result(this->x, this->y);
 				for (size_t i = 0; i < data.size(); ++i)
 				{
-					result.data[i] = -data[i];
+					if constexpr (lib::is_bool<T>)
+					{
+						result.data[i] = data[i]; 
+					}
+					else if constexpr (std::is_unsigned_v<T>)
+					{
+						result.data[i] = T(0) - data[i];   
+					}
+					else
+					{
+						result.data[i] = -data[i];  
+					}
 				}
 				return result;
 			}

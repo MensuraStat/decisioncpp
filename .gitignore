@@ -58,6 +58,7 @@ ipch/
 *.binlog
 *.sln
 *.vcxproj
+*.slnx
 
 .vscode/
 .idea/

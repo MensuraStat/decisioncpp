@@ -1,3 +1,0 @@
-Currently, most of the tests are written by AI, so they may not be comprehensive.
-Here, we welcome everyone to submit suggestions and test files for this project.
-The author welcomes everyone to jointly maintain this project.

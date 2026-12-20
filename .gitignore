@@ -114,3 +114,4 @@ scratch/
 .cache/
 
 *.log
+*.filters

@@ -13,6 +13,8 @@
 #include <memory>
 #include <map>
 #include <cstddef>
+#include <iterator>
+#include <utility>
 
 /// @note thread_runner — fixed-size worker pool (std::jthread + stop_token)
 ///
@@ -22,10 +24,23 @@
 ///
 /// Contract:
 ///   submit N -> wait_all() on the SAME thread, strictly sequential, non
-///   reentrant, one runner at a time per thread. Violations throw logic_error.
-///   kill() is idempotent and terminal; already-running tasks finish, queued
-///   ones are abandoned (abandon()) and marked settled; pending errors are
-///   cleared, so a following wait_all() returns without rethrowing./
+///   reentrant, one runner at a time per thread. An open batch is owned by
+///   exactly one thread until wait_all() settles it; a concurrent submit()
+///   from another thread throws logic_error. Violations throw logic_error.
+///   kill() is idempotent and terminal; already-running tasks finish (tasks
+///   that observe the stop_token are asked to stop first), queued ones are
+///   abandoned (abandon()) and marked settled; pending errors are cleared,
+///   so a following wait_all() returns without rethrowing.
+///
+/// @note PATCHED:
+///   [1] kill()/dtor now request_stop() on workers before join(), so tasks
+///       that honor the stop_token can exit instead of blocking forever.
+///   [2] kill()/dtor clean this thread's leftover thread_local batch stack
+///       entries owned by `this`, so a killed runner no longer poisons the
+///       calling thread for later runners.
+///   [3] enqueue() is exception-safe: the task is pushed BEFORE seq/batch
+///       state is committed, so a throw (e.g. bad_alloc) cannot leave a
+///       pending seq that wait_all() would wait on forever.
 
 namespace lib
 {
@@ -95,6 +110,7 @@ namespace lib
         bool started_{ false };             // guarded by mtx_
         bool stopped_{ true };              // guarded by mtx_
         bool killed_{ false };              // guarded by mtx_
+        std::thread::id batch_owner_{};     // guarded by mtx_; owner of the OPEN batch
         std::size_t max_queue_size_;
 
         std::size_t next_seq_{ 0 };
@@ -102,6 +118,17 @@ namespace lib
         std::size_t done_count_{ 0 };
         std::map<std::size_t, bool> settled_;
         std::map<std::size_t, std::exception_ptr> pending_errors_;
+
+        // [2] drop this thread's leftover batch state owned by `this`
+        void cleanup_caller_stack() noexcept
+        {
+            auto& cs = caller_state();
+            if (cs.active == this) { cs.active = nullptr; }
+            while (!cs.stack.empty() && cs.stack.back().runner == this)
+            {
+                cs.stack.pop_back();
+            }
+        }
 
     public:
         explicit thread_runner(std::size_t n = std::thread::hardware_concurrency(),
@@ -242,6 +269,10 @@ namespace lib
                 {
                     sit = settled_.erase(sit);
                 }
+                if (batch_owner_ == std::this_thread::get_id())
+                {
+                    batch_owner_ = std::thread::id{};
+                }
             }
             if (err) { std::rethrow_exception(err); }
         }
@@ -265,19 +296,19 @@ namespace lib
                         t.abandon();
                         close_out_locked(t, seq);
                     }
-                    if (next_seq_ > finished_)
-                    {
-                        finished_ = next_seq_;
-                        done_count_ = next_seq_;
-                        settled_.emplace(next_seq_, true);
-                    }
                     pending_errors_.clear();
+                    batch_owner_ = std::thread::id{};
                     victims.swap(work);
                     count_thread = 0;
                 }
             }
             cv.notify_all();
+            // [1] ask cooperative tasks to stop before joining
+            for (auto& t : victims) { t.request_stop(); }
+            cv.notify_all();
             for (auto& t : victims) { if (t.joinable()) { t.join(); } }
+            // [2] don't leave dangling batch entries owned by `this`
+            cleanup_caller_stack();
         }
 
         std::size_t pool_size() const
@@ -310,7 +341,7 @@ namespace lib
 
         void close_out_locked(movable_task& t, std::size_t seq)
         {
-            if (t.slot->err)
+            if (t.slot->err && !killed_)
             {
                 pending_errors_[seq] = t.slot->err;
             }
@@ -340,20 +371,31 @@ namespace lib
             {
                 throw std::logic_error("thread_runner: interleaved submit() across different runners");
             }
+            if (batch_owner_ != std::thread::id{} &&
+                batch_owner_ != std::this_thread::get_id())
+            {
+                throw std::logic_error("thread_runner: concurrent batch ownership");
+            }
 
-            const std::size_t seq = ++next_seq_;
+            // [3] every possibly-throwing allocation happens BEFORE any commit
+            const bool new_batch = (cs.stack.empty() || cs.stack.back().last == 0);
+            if (new_batch) { cs.stack.reserve(cs.stack.size() + 1); }
+            const std::size_t seq = next_seq_ + 1;   // provisional, not visible yet
             task.seq = seq;
 
-            if (cs.stack.empty() || cs.stack.back().last == 0)
+            tasks_.push(std::move(task));   // may throw; nothing committed yet
+
+            next_seq_ = seq;                // commit
+            batch_owner_ = std::this_thread::get_id();
+            if (new_batch)
             {
-                cs.stack.push_back(batch_range{ seq, seq, this });
+                cs.stack.push_back(batch_range{ seq, seq, this });  // no allocation after reserve
             }
             else
             {
                 cs.stack.back().last = seq;
             }
 
-            tasks_.push(std::move(task));
             lock.unlock();
             cv.notify_all();
         }

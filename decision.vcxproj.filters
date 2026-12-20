@@ -78,6 +78,9 @@
     <ClInclude Include="stat\all.h">
       <Filter>源文件</Filter>
     </ClInclude>
+    <ClInclude Include="stat\mcmc.h">
+      <Filter>源文件</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="smoke_build.cpp">

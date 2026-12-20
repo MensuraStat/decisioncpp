@@ -63,3 +63,5 @@
 #include "poisson.h"
 #include "poisson_model.h"
 #include "poisson_par.h"
+/* Bayesian */
+#include "mcmc.h"

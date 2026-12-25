@@ -12,7 +12,7 @@ namespace lib
 {
     namespace math
     {
-        template <lib::is_float_point T = long double>
+        template <lib::is_float_point T = double>
         struct empirical
         {
             using value_type = T;
@@ -48,7 +48,7 @@ namespace lib
             std::shared_ptr<const std::vector<T>> x_;
         };
 
-        template <lib::is_float_point T = long double, class D = empirical<T>>
+        template <lib::is_float_point T = double, class D = empirical<T>>
         struct bootstrap_model
         {
             using distribution_type = D;

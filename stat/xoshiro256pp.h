@@ -118,7 +118,7 @@ namespace lib
 
 		uint64_t get_number() { return next(); }
 
-		long double uniform01()
+		double uniform01()
 		{
 			return (next() >> 11) * (1.0L / (1ULL << 53));
 		}

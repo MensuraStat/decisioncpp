@@ -38,7 +38,7 @@ namespace lib
     {
         using lib::math::mcfp_result;
 
-        template <lib::is_float_point T = long double>
+        template <lib::is_float_point T = double>
         class montecarlofp
         {
         public:
@@ -169,6 +169,7 @@ namespace lib
             {
                 if (paths == 0) { throw std::invalid_argument("mc: paths must be > 0"); }
                 if (chunk == 0) { throw std::invalid_argument("mc: chunk must be > 0"); }
+                if (work_.pool_size() == 0) { throw std::runtime_error("mc: thread pool is stopped"); }
                 const std::uint64_t base = override_seed ? override_seed : seed_.load();
                 const std::size_t nblk = (paths + chunk - 1) / chunk;
                 const std::size_t W = std::max<std::size_t>(1, std::min(work_.pool_size(), nblk));
@@ -209,12 +210,14 @@ namespace lib
                 std::size_t max_paths, T abs_eps, T z, Path&& path)
             {
                 const auto t0 = std::chrono::high_resolution_clock::now();
+                if(work_.pool_size() == 0){ throw std::runtime_error("mc: thread pool is stopped"); }
                 const std::uint64_t base = seed_.load();
 
                 std::size_t done = 0;
                 std::size_t round = 0;
                 T mean = T(0);
                 T m2 = T(0);
+                bool converged = false;
 
                 while (done < max_paths)
                 {
@@ -250,14 +253,16 @@ namespace lib
                         const T se = (done > 1)
                             ? std::sqrt(m2 / static_cast<T>(done - 1) / static_cast<T>(done))
                             : std::numeric_limits<T>::infinity();
-
-                        if (z * se <= rel_eps * std::fabs(mean) + abs_eps) { break; }
+                        if (z * se <= rel_eps * std::fabs(mean) + abs_eps)
+                        {
+                            converged = true;
+                            break;
+                        }
                     }
                 }
-                return finish(mean, m2, done, elapsed_ms_since(t0), z);
+                return finish(mean, m2, done, elapsed_ms_since(t0), z,converged);
             }
 
-            // FIX-1: return the full triple, not just mean
             static acc merge(const std::vector<lib::math::welford<T>>& partials)
             {
                 acc a;
@@ -285,11 +290,12 @@ namespace lib
                 return a;
             }
 
-            static mcfp_result<T> finish(T mean, T m2, std::size_t n, T ms, T z)
+            static mcfp_result<T> finish(T mean, T m2, std::size_t n, T ms, T z, bool conv = true)
             {
                 const T var = (n > 1) ? m2 / static_cast<T>(n - 1) : T(0);
-                const T se = std::sqrt(var / static_cast<T>(n));
-                return { mean, se, mean - z * se, mean + z * se, n, ms };
+                const T se = (n > 1) ? std::sqrt(var / static_cast<T>(n))
+                     : std::numeric_limits<T>::infinity();
+                return { mean, se, mean - z * se, mean + z * se, n, ms, conv };
             }
 
             template <class Clock>

@@ -16,7 +16,7 @@ namespace lib
 {
     namespace math
     {
-        template <lib::is_float_point T = long double>
+        template <lib::is_float_point T = double>
         struct mc_config
         {
             size_t steps{ 1 };
@@ -27,7 +27,7 @@ namespace lib
             size_t warmup{ 0 };
         };
 
-        template <lib::is_float_point T = long double>
+        template <lib::is_float_point T = double>
         struct mc_model
         {
             virtual ~mc_model() = default;
@@ -36,7 +36,7 @@ namespace lib
         };
 
         // (terminal, path_mean)
-        template <lib::is_float_point T = long double>
+        template <lib::is_float_point T = double>
         struct mc_payoff
         {
             virtual ~mc_payoff() = default;
@@ -44,7 +44,7 @@ namespace lib
         };
 
         // Single-path kernel
-        template <lib::is_float_point T, class Model>
+        template <lib::is_float_point T = double, class Model>
         inline T eval_path_one(const Model& mdl, T dt, std::size_t steps, std::size_t warmup,
             lib::gen_xoshiro256pp<uint64_t>& rng, std::vector<T>& scratch)
         {
@@ -67,7 +67,7 @@ namespace lib
             return (cnt > T(0)) ? sum / cnt : scratch[steps];
         }
 
-        template <lib::is_float_point T, class Model, class Payoff>
+        template <lib::is_float_point T = double, class Model, class Payoff>
         inline T eval_path(const Model& mdl, const Payoff& pay,
             const mc_config<T>& cfg, lib::gen_xoshiro256pp<uint64_t>& rng, std::vector<T>& scratch)
         {
@@ -112,7 +112,7 @@ namespace lib
         }
 
         // ---- GBM: dS = (r-q)S dt + sigma S dW ----
-        template <lib::is_float_point T = long double>
+        template <lib::is_float_point T = double>
         class gbm_model final : public mc_model<T>
         {
         public:
@@ -140,7 +140,7 @@ namespace lib
             }
         };
 
-        template <lib::is_float_point T = long double>
+        template <lib::is_float_point T = double>
         class terminal_payoff final : public mc_payoff<T>
         {
         public:
@@ -164,7 +164,7 @@ namespace lib
             }
         };
 
-        template <lib::is_float_point T = long double>
+        template <lib::is_float_point T = double>
         class asian_payoff final : public mc_payoff<T>
         {
         public:
@@ -183,7 +183,7 @@ namespace lib
             }
         };
 
-        template <lib::is_float_point T = long double>
+        template <lib::is_float_point T = double>
         struct mc_estimate
         {
             T price{ T(0) };

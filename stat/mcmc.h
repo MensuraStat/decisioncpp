@@ -17,7 +17,7 @@ namespace lib
 {
     namespace math
     {
-        template <lib::is_float_point T = long double>
+        template <lib::is_float_point T = double>
         struct mcmcconfig
         {
             size_t n_iter = 20000;
@@ -27,7 +27,7 @@ namespace lib
             uint64_t seed = 0;
         };
 
-        template <lib::is_float_point T = long double>
+        template <lib::is_float_point T = double>
         struct mcmc_result
         {
             std::vector<T> flat;
@@ -57,7 +57,7 @@ namespace lib
             }
         };
 
-        template <lib::is_float_point T = long double>
+        template <lib::is_float_point T = double>
         class mcmc
         {
             mcmcconfig<T> cfg_;
@@ -165,7 +165,7 @@ namespace lib
             }
         };
 
-        template <lib::is_float_point T>
+        template <lib::is_float_point T = double>
         T mean(std::span<const T> s)
         {
             if (s.empty()) { return T(0); }
@@ -174,7 +174,7 @@ namespace lib
             return acc / static_cast<T>(s.size());
         }
 
-        template <lib::is_float_point T>
+        template <lib::is_float_point T = double>
         T variance(std::span<const T> s)
         {
             const size_t n = s.size();
@@ -184,7 +184,7 @@ namespace lib
             return acc / static_cast<T>(n - 1);
         }
 
-        template <lib::is_float_point T>
+        template <lib::is_float_point T = double>
         T autocov(std::span<const T> s, size_t lag)
         {
             const size_t n = s.size();
@@ -197,7 +197,7 @@ namespace lib
             return acc / static_cast<T>(n);
         }
 
-        template <lib::is_float_point T>
+        template <lib::is_float_point T = double>
         T lag1_autocorr(std::span<const T> s)
         {
             const size_t n = s.size();
@@ -209,7 +209,7 @@ namespace lib
             return autocov(s, 1) / v;
         }
 
-        template <lib::is_float_point T>
+        template <lib::is_float_point T = double>
         T ess(std::span<const T> s)
         {
             const size_t n = s.size();
@@ -231,7 +231,7 @@ namespace lib
             return e < T(0) ? T(0) : e;
         }
 
-        template <lib::is_float_point T>
+        template <lib::is_float_point T = double>
         T rhat(std::span<const std::vector<T>> chains)
         {
             const size_t m = chains.size();
@@ -270,7 +270,7 @@ namespace lib
             return std::sqrt(var_hat / W);
         }
 
-        template <lib::is_float_point T>
+        template <lib::is_float_point T = double>
         std::vector<T> ess_all(const mcmc_result<T>& r)
         {
             std::vector<T> out;

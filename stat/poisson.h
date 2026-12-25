@@ -24,7 +24,7 @@ namespace lib
 {
 	namespace math
 	{
-		template <lib::is_float_point T>
+		template <lib::is_float_point T = double>
 		class poisson_distribution
 		{
 		private:

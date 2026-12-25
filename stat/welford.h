@@ -21,7 +21,7 @@ namespace lib
 {
 	namespace math
 	{
-		template <lib::is_float_point T = long double>
+		template <lib::is_float_point T = double>
 		struct welford
 		{
 			//data update
@@ -62,12 +62,12 @@ namespace lib
 				lib::check_isinf_or_isnan(M2); // -> libtools.h *
 				return (count > 1) ? M2 / (count - 1) : T(0);
 			}
-			long long count_result() const
+			size_t count_result() const
 			{
 				return count;
 			}  //return sample	
 		private:
-			long long count = 0;    //data(数据)
+			size_t count = 0;    //data(数据)
 			T M2 = 0.0;    //Accumulated deviation(累计偏差)
 			T mean = 0.0;  //average value of data calculation(数据计算的平均值)
 		};

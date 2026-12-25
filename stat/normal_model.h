@@ -19,7 +19,7 @@ namespace lib
 {
 	namespace math
 	{
-		template <lib::is_float_point T>
+		template <lib::is_float_point T = double>
 		class normal_model
 		{
 		private:
@@ -31,7 +31,7 @@ namespace lib
 
 			void init(T a, T b, size_t n)
 			{
-				if (!(b > T(0)) || std::isnan(b))
+				if (!(b > T(0)) || !std::isfinite(b))
 				{
 					throw std::invalid_argument("stddev must be positive and finite");
 				}

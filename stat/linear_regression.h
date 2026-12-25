@@ -12,10 +12,12 @@
 ///       No kelly n_eff: sigma2 and the fit-time sw use one and only one sample size;
 ///       log_likelihood(y, w) recomputes sw from the w passed in (no check against param_.sw).
 ///     - WLS concentrated log-likelihood (y ~ N(XB, sigma2 / w_i)):
-///         corr = log_det_xtwx - p*log(sw)
-///         ell  = -0.5 * ( sw*(log(2*pi) + log(sigma2) + 1) - corr )
-///       with sigma2 = RSS_w / sw and log_det_xtwx = 2*sum(log(diag(R))).
-///       OLS/ridge reduce to the textbook -n/2*(log(2*pi)+log(sigma2)+1).
+///         ell = 0.5*sum(log w_i) - 0.5*sw*(log(2*pi) + log(sigma2) + 1)
+///       The 0.5*sum(log w_i) term is the Jacobian of sqrt(w_i); sigma2 = RSS_w/sw,
+///       sw = sum(w) (or n when w is empty). OLS/w={1..1} reduce to the textbook form.
+///       log_det_xtwx is DIAGNOSTIC ONLY (2*sum(log|diag(R)|) of the weighted design);
+///       it is not a likelihood term. For ridge it is computed on the augmented
+///       (penalty-inclusive) design, so it is not comparable across lambdas.
 ///     - score() returns d(ell_concentrated)/dBETA = X' diag(w)(y-XB)/sigma2
 ///       (each weight applied ONCE), ridge subtracts 2*lambda*beta (free intercept).
 ///     - AIC/BIC count parameters as p + 1 (BETA plus sigma2).
@@ -47,7 +49,7 @@ namespace lib
         //   sample(rng, X)    -> y* = X beta + N(0, sigma2), Box-Muller from uniform01()
         //   w empty -> OLS ; w non-empty -> WLS ; lambda > 0 -> ridge (intercept free) /
         // =====================================================================
-        template <lib::is_float_point T>
+        template <lib::is_float_point T = double>
         class ols_regression
         {
         public:
@@ -184,11 +186,23 @@ namespace lib
                 require_variance();
                 static constexpr T PI = 3.14159265358979323846;
                 T sw = T(0);
-                if (w.empty()) sw = static_cast<T>(y.size());
-                else for (T v : w) sw += v;
+                T corr = T(0);
+                if (w.empty()) { sw = static_cast<T>(y.size()); }
+                else
+                {
+                    if (w.size() != y.size())
+                    throw std::invalid_argument("log_likelihood: w size mismatch");
+                    for (T v : w)
+                    {
+                        if (!(v > T(0)) || !std::isfinite(v))
+                        {
+                            throw std::invalid_argument("log_likelihood: weight must be finite and positive");
+                        }
+                        sw += v;
+                        corr += std::log(v);
+                    }
+                }
                 if (!(sw > T(0))) return T(0);
-                const T k = static_cast<T>(param_.beta.size());
-                T corr = w.empty() ? T(0) : (param_.log_det_xtwx - k * std::log(sw));
                 return T(-0.5) * (sw * (std::log(T(2) * PI) + std::log(param_.sigma2) + T(1)) - corr);
             }
 
@@ -226,7 +240,7 @@ namespace lib
             {
                 const size_t n = y.size();
                 if (n == 0) throw std::invalid_argument("bic: empty sample");
-                return std::log(param_.sw) * static_cast<T>(fitted_p() + 1)
+                return std::log(static_cast<T>(n)) * static_cast<T>(fitted_p() + 1)
                     - T(2) * log_likelihood(y, w);
             }
 

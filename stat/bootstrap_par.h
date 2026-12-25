@@ -42,7 +42,7 @@ namespace lib
 {
     namespace threadpool
     {
-        template <lib::is_float_point T>
+        template <lib::is_float_point T = double>
         class stat_callback
         {
             struct holder_base 
@@ -93,13 +93,13 @@ namespace lib
             explicit operator bool() const noexcept { return static_cast<bool>(h_); }
         };
 
-        template <lib::is_float_point T>
+        template <lib::is_float_point T = double >
         class bootstrap
         {
             static constexpr size_t Default_chunk = 20000;
-            size_t CHUNK = Default_chunk;
 
-            lib::thread_runner* runner_{ nullptr };
+            lib::thread_runner* runner_{ nullptr }; 
+            size_t CHUNK = Default_chunk;
             std::mutex         batch_mtx_;
             mutable std::mutex publish_mtx_;
 

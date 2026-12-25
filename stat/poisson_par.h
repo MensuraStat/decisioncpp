@@ -19,6 +19,8 @@
 
 /// @note get_all_ref() returns a zero-copy borrowed view (std::span<const T>) of the internal cache.
 ///       Validity: until the next generate()/submit() or object destruction.
+///       generate()/submit() are serialized by submit_mtx_, but READING this view
+///       concurrently with them still needs caller-side synchronisation.
 ///       get_result() additionally carries the λ used by the last successful call
 ///       (generate(), or submit() when writing the internal flat_),
 ///       so pdf/cdf/log_pdf can be evaluated without re-deriving the distribution.
@@ -44,13 +46,13 @@ namespace lib
 {
 	namespace threadpool
 	{
-		template <lib::is_float_point T>
+		template <lib::is_float_point T = double>
 		class poisson_distribution
 		{
 			static constexpr size_t Default_chunk = 4096;
 
 			lib::thread_runner work;
-			std::mutex submit_mtx_;
+			std::recursive_mutex submit_mtx_;
 			std::vector<T> flat_;
 			T lambda_{};
 
@@ -72,6 +74,7 @@ namespace lib
 				uint64_t seed_ = lib::seed(), size_t chunk = Default_chunk)
 			{
 				check_lambda(lambda);
+				std::lock_guard<std::recursive_mutex> lock(submit_mtx_);
 				if (total_count == 0) { flat_.clear(); return {}; }
 
 				flat_.assign(total_count, T{});
@@ -96,11 +99,10 @@ namespace lib
 				const size_t total_count = static_cast<size_t>(out.size());
 				if (total_count == 0) { return; }
 
-				std::lock_guard<std::mutex> sl(submit_mtx_);
+				std::lock_guard<std::recursive_mutex> sl(submit_mtx_);
 				const size_t W0 = work.pool_size();
 				if (W0 == 0) { throw std::runtime_error("thread pool is stopped"); }
 
-				// === changed: fixed-size chunk + atomic block claiming (was base/extra split by W) ===
 				const size_t nblk = (total_count + chunk - 1) / chunk;
 				const size_t W = std::max<size_t>(1, std::min(W0, nblk));
 

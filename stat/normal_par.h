@@ -20,6 +20,8 @@
 
 /// @note get_all_ref() returns a zero-copy borrowed view (std::span<const T>).
 ///       Valid until the next generate()/generate_into() or destruction.
+///       generate() calls are serialized by submit_mtx_, but READING this view
+///       concurrently with a generate() still needs caller-side synchronisation.
 ///       get_result() additionally carries the (μ, σ) used by the last generate(),
 ///       so pdf/cdf/quantile can be evaluated without re-deriving the distribution.
 /// @note Reproducibility contract (parallel):
@@ -32,13 +34,13 @@ namespace lib
 {
 	namespace threadpool
 	{
-		template <lib::is_float_point T>
+		template <lib::is_float_point T = double>
 		class normal_distribution
 		{
 			static constexpr size_t Default_chunk = 4096;
 
 			lib::thread_runner work;
-			std::mutex submit_mtx_;
+			std::recursive_mutex submit_mtx_;
 			std::vector<T> flat_;
 			T mean_{};
 			T stddev_{};
@@ -53,10 +55,11 @@ namespace lib
 			std::vector<T> generate(T mean, T stddev, size_t total_count,
 				uint64_t seed_ = lib::seed(), size_t chunk = Default_chunk)
 			{
-				if (!(stddev > 0) || std::isnan(stddev))
+				if (!(stddev > 0) || !std::isfinite(stddev))
 				{
 					throw std::invalid_argument("normal stddev must be positive");
 				}
+				std::lock_guard<std::recursive_mutex> lock(submit_mtx_);
 				if (total_count == 0) { flat_.clear(); return {}; }
 
 				flat_.assign(total_count, T{});
@@ -69,19 +72,22 @@ namespace lib
 			std::vector<T> generate(const lib::math::welford<T>& welf, size_t total_count,
 				uint64_t seed_ = lib::seed(), size_t chunk = Default_chunk)
 			{
-				return generate(welf.mean_result(),
-					std::sqrt(welf.variance_result()), total_count, seed_, chunk);
+				const size_t n = welf.count_result();
+				if (n < 2) throw std::invalid_argument("generate(welford): need >= 2 samples");
+				const T var_mle = welf.variance_result() * static_cast<T>(n - 1) / static_cast<T>(n);
+				return generate(welf.mean_result(), std::sqrt(var_mle), total_count, seed_, chunk);
 			}
 
 			template <class Span>
-				requires requires(Span s) {
-					{ s.data() } -> std::convertible_to<T*>;
-					{ s.size() } -> std::convertible_to<size_t>;
+				requires requires(Span s)
+			{
+				{ s.data() } -> std::convertible_to<T*>;
+				{ s.size() } -> std::convertible_to<size_t>;
 			}
 			void generate_into(T mean, T stddev, Span out,
 				uint64_t seed_ = lib::seed(), size_t chunk = Default_chunk)
 			{
-				if (!(stddev > 0) || std::isnan(stddev))
+				if (!(stddev > 0) || !std::isfinite(stddev))
 				{
 					throw std::invalid_argument("normal stddev must be positive");
 				}
@@ -92,12 +98,11 @@ namespace lib
 				const size_t total_count = static_cast<size_t>(out.size());
 				if (total_count == 0) { return; }
 
-				std::lock_guard<std::mutex> submit_lock(submit_mtx_);
+				std::lock_guard<std::recursive_mutex> submit_lock(submit_mtx_);
 
 				const size_t W0 = work.pool_size();
 				if (W0 == 0) { throw std::runtime_error("thread pool is stopped"); }
 
-				// === changed: fixed-size chunk + atomic block claiming (was base/extra split by W) ===
 				const size_t nblk = (total_count + chunk - 1) / chunk;
 				const size_t W = std::max<size_t>(1, std::min(W0, nblk));
 
@@ -118,7 +123,6 @@ namespace lib
 								if (blk >= nblk) { break; }
 								const size_t begin = blk * ck;
 								const size_t cnt = std::min(ck, total - begin);
-								// === changed: seed bound to BLOCK number, not worker index ===
 								auto rng = lib::gen_xoshiro256pp<uint64_t>(
 									lib::derive_seed(base_seed, static_cast<uint64_t>(blk)));
 								for (size_t k = 0; k < cnt; ++k)

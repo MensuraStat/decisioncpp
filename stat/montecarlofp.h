@@ -23,7 +23,7 @@ namespace lib
 {
     namespace math
     {
-        template <lib::is_float_point T = long double>
+        template <lib::is_float_point T = double>
         struct mcfp_result
         {
             T price;
@@ -32,9 +32,10 @@ namespace lib
             T ci_high;
             size_t paths;
             T elapsed_ms;
+            bool converged = false;
         };
 
-        template <lib::is_float_point T = long double>
+        template <lib::is_float_point T = double>
         class montecarlofp
         {
         public:
@@ -171,7 +172,9 @@ namespace lib
                         ? std::sqrt(m2 / (static_cast<T>(n) - T(1)) / static_cast<T>(n)) : std::numeric_limits<T>::infinity();
                 } while (n < min_paths || !(z * se <= rel_eps * std::fabs(price) + abs_eps || take == 0));
 
-                return finish(mean, m2, n, elapsed_ms_since(t0), z);
+                const bool conv = n >= min_paths && take != 0 &&
+                    z * se <= rel_eps * std::fabs(price) + abs_eps;
+                return finish(mean, m2, n, elapsed_ms_since(t0), z, conv);
             }
 
             // ===================== model overloads =====================
@@ -267,21 +270,26 @@ namespace lib
                         n += nb;
                     }
                     price = mean;
-                    se = std::sqrt(m2 / (static_cast<T>(n) - T(1)) / static_cast<T>(n));
+                    se = (n > 1)
+                         ? std::sqrt(m2 / (static_cast<T>(n) - T(1)) / static_cast<T>(n))
+                         : std::numeric_limits<T>::infinity();
                 } while (n < min_paths || !(cfg.z * se <= rel_eps * std::fabs(price) + abs_eps || take == 0));
 
-                return finish(mean, m2, n, elapsed_ms_since(t0), cfg.z);
+                const bool conv = n >= min_paths && take != 0 &&
+                    cfg.z * se <= rel_eps * std::fabs(price) + abs_eps;
+                return finish(mean, m2, n, elapsed_ms_since(t0), cfg.z, conv);
             }
 
         private:
             // NOTE: the old private 4-arg eval_path is gone on purpose — it shadowed
             // lib::math::eval_path and dropped cfg.antithetic / cfg.warmup.
 
-            mcfp_result<T> finish(T mean, T m2, size_t n, T ms, T z) const
+            mcfp_result<T> finish(T mean, T m2, size_t n, T ms, T z, bool conv = true) const
             {
                 const T var = (n > 1) ? m2 / static_cast<T>(n - 1) : T(0);
-                const T se = std::sqrt(var / static_cast<T>(n));
-                return { mean, se, mean - z * se, mean + z * se, n, ms };
+                const T se = (n > 1) ? std::sqrt(var / static_cast<T>(n))
+                    : std::numeric_limits<T>::infinity(); 
+                return { mean, se, mean - z * se, mean + z * se, n, ms, conv };
             }
 
             template <class Clock>

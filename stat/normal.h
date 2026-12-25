@@ -23,7 +23,7 @@ namespace lib
 {
 	namespace math
 	{
-		template <lib::is_float_point T>
+		template <lib::is_float_point T = double>
 		class normal_distribution
 		{
 		private:

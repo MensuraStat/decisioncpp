@@ -14,7 +14,10 @@
 ///       beta_hat / sd / mcse / bias / ci / basic_ci / replicates / failed
 ///     `se` is only a compatibility alias of sd (never sd/sqrt(B)).
 ///
-/// @note Ownership: get_all_ref()/get_result() borrow flat_, valid until next run()./
+/// @note Ownership: get_all_ref()/get_result() borrow flat_, valid until next run().
+///   result also borrows the X/y/w references passed to run(): they must outlive
+///   the result (score/log_likelihood/aic/bic dereference w_). get_result()
+///   throws before the first run()./
 
 #include <vector>
 #include <thread>
@@ -37,7 +40,7 @@ namespace lib
 {
     namespace threadpool
     {
-        template <lib::is_float_point T>
+        template <lib::is_float_point T = double>
         class ols_regression
         {
             using math_model = lib::math::ols_regression<T>;
@@ -384,6 +387,10 @@ namespace lib
 
             result get_result() const
             {
+                if (B_ == 0 || X_ == nullptr || y_ == nullptr || w_ == nullptr)
+                {
+                    throw std::logic_error("ols_regression: get_result() before run()");
+                }
                 return result(get_all_ref(), X_, y_, w_, full_, lambda_, alpha_, B_, p_);
             }
         };

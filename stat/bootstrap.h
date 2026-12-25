@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <span>
 #include <iterator>
+#include <stdexcept>
 #include <memory>
 #include "xoshiro256pp.h"
 #include "tools.h"
@@ -29,7 +30,7 @@ namespace lib
 {
     namespace math
     {
-        template <lib::is_float_point T = long double>
+        template <lib::is_float_point T = double>
         struct bootstrap
         {
             explicit bootstrap(size_t max_ = 65536, uint64_t seed_ = 0)
@@ -53,8 +54,11 @@ namespace lib
                 if (n == 0 || range == 0) { return; }
                 std::span<const T> src(std::data(data), n);
                 std::vector<T> get(n);
-                const size_t room = max_storage - storage.size();
-                const size_t rounds = std::min(range, room);
+                if (range > max_storage - storage.size())
+                {
+                    throw std::invalid_argument("bootstrap: storage capacity exceeded; reset() or construct with a larger max_");
+                }
+                const size_t rounds = range;
                 for (size_t i = 0; i < rounds; ++i)
                 {
                     for (size_t j = 0; j < n; ++j)
@@ -72,8 +76,11 @@ namespace lib
             void incoming(D dist, size_t B, Stat&& fn, size_t n = 0)
             {
                 if (B == 0) { return; }
-                const size_t room = max_storage - storage.size();
-                const size_t rounds = std::min(B, room);
+                if (B > max_storage - storage.size())
+                {
+                    throw std::invalid_argument("bootstrap: storage capacity exceeded; reset() or construct with a larger max_");
+                }
+                const size_t rounds = B;
                 for (size_t i = 0; i < rounds; ++i)
                 {
                     auto get = dist.sample(pick_dist.rng_engine(), n);

@@ -12,7 +12,7 @@ namespace lib
 {
 	namespace math
 	{
-		template <lib::is_float_point T>
+		template <lib::is_float_point T = double>
 		class poisson_model
 		{
 		private:
@@ -53,7 +53,7 @@ namespace lib
 			{
 				const T m = w.mean_result();
 				const size_t n = count_of(w);
-				if (n == 0 && !(m > T(0)))
+				if (n == 0 || !(m > T(0)))
 				{
 					throw std::invalid_argument("welford state unusable for fitting");
 				}

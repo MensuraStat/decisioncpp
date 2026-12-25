@@ -1,4 +1,24 @@
+
 name: reproducibility-check
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+env:
+  SCALAR: double
+  CHUNK: "4096"
+  SEEDS: "7,11,42"
+  W_SET: "1,2,4,8"
+
+jobs:
+  msvc:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
 
       # Use the runner's own VS installation; no msvc-dev-cmd action needed.
       - name: Locate MSVC toolchain
@@ -16,13 +36,13 @@ name: reproducibility-check
           call "%VCVARS%" >nul
           echo compiler :
           cl 2>&1 | findstr /i "Version"
-          echo flags    : /std:c++20 /O2 /W4 (MSVC needs no -pthread)
-          echo scalar   : %SCALAR%
-          echo chunk    : %CHUNK%
-          echo seed     : %SEEDS%
-          echo W        : %W_SET%
-          echo runner   : windows-latest / x64
-          echo commit   : %GITHUB_SHA%
+          echo flags : /std:c++20 /O2 /W4 (MSVC needs no -pthread)
+          echo scalar : %SCALAR%
+          echo chunk : %CHUNK%
+          echo seed : %SEEDS%
+          echo W : %W_SET%
+          echo runner : windows-latest / x64
+          echo commit : %GITHUB_SHA%
 
       # /Zs is the MSVC equivalent of -fsyntax-only: syntax only, no template
       # instantiation. Keeps this step about header self-containment.
@@ -44,7 +64,7 @@ name: reproducibility-check
           call "%VCVARS%" >nul
           > umb.cpp echo #include "stat/all.h"
           >> umb.cpp echo int main(){return 0;}
-          cl /nologo /std:c++20 /W4 /I. /Zs umb.cpp
+          cl /nologo /std:c++20 /W4 /I. /Zs umb.cpp || exit /b 1
           del umb.cpp
 
       - name: smoke_build.cpp (MSVC compile + run)
@@ -62,6 +82,155 @@ name: reproducibility-check
           call "%VCVARS%" >nul
           if not exist build mkdir build
           for /r test %%f in (*.cpp) do (
-            echo   compiling %%f
+            echo compiling %%f
             cl /nologo /std:c++20 /O2 /W4 /I. "%%f" /Fe:build\%%~nf.exe || exit /b 1
           )
+
+      - name: Run every test entrypoint (MSVC)
+        shell: cmd
+        run: |
+          for /r build %%e in (*.exe) do (
+            echo running %%e
+            "%%e"
+            if errorlevel 1 exit /b 1
+          )
+          echo all test entrypoints passed
+
+  gcc-clang:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [g++, clang++]
+        opt: [O0, O2]
+    env:
+      CXX: ${{ matrix.compiler }}
+      OPT: ${{ matrix.opt }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Reproducibility preamble
+        shell: bash
+        run: |
+          $CXX --version | head -n 1
+          echo "flags   : -std=c++20 -$OPT -Wall -Wextra -pthread"
+          echo "scalar  : $SCALAR"
+          echo "chunk   : $CHUNK"
+          echo "seed    : $SEEDS"
+          echo "W       : $W_SET"
+          echo "runner  : ubuntu-latest / x64"
+          echo "commit  : $GITHUB_SHA"
+
+      # -fsyntax-only is the GCC/Clang counterpart of MSVC /Zs:
+      # syntax + template instantiation, no code generation.
+      - name: Every header is self-contained (GCC/Clang)
+        shell: bash
+        run: |
+          for h in stat/*.h; do
+            printf '#include "%s"\nint main(){return 0;}\n' "$h" > one.cpp
+            $CXX -std=c++20 -Wall -Wextra -pthread -I. -fsyntax-only one.cpp || exit 1
+          done
+          rm -f one.cpp
+          echo "all headers self-contained OK"
+
+      - name: Umbrella header (GCC/Clang)
+        shell: bash
+        run: |
+          printf '#include "stat/all.h"\nint main(){return 0;}\n' > umb.cpp
+          $CXX -std=c++20 -Wall -Wextra -pthread -I. -fsyntax-only umb.cpp || exit 1
+          rm -f umb.cpp
+
+      - name: smoke_build.cpp (compile + run)
+        shell: bash
+        run: |
+          mkdir -p build
+          $CXX -std=c++20 -$OPT -Wall -Wextra -pthread -I. smoke_build.cpp -o build/smoke || exit 1
+          ./build/smoke || exit 1
+
+      - name: Compile every test entrypoint
+        shell: bash
+        run: |
+          mkdir -p build
+          for f in $(find test -name '*.cpp'); do
+            echo "compiling $f"
+            $CXX -std=c++20 -$OPT -Wall -Wextra -pthread -I. "$f" -o "build/$(basename "$f" .cpp)" || exit 1
+          done
+
+      - name: Run every test entrypoint
+        shell: bash
+        run: |
+          for e in build/*; do
+            [ -x "$e" ] || continue
+            [ "$e" = "build/smoke" ] && continue
+            echo "running $e"
+            "$e" || exit 1
+          done
+          echo "all test entrypoints passed"
+
+  macos:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        opt: [O0, O2]
+    env:
+      CXX: clang++
+      OPT: ${{ matrix.opt }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Reproducibility preamble
+        shell: bash
+        run: |
+          $CXX --version | head -n 1
+          echo "flags   : -std=c++20 -$OPT -Wall -Wextra -pthread"
+          echo "scalar  : $SCALAR"
+          echo "chunk   : $CHUNK"
+          echo "seed    : $SEEDS"
+          echo "W       : $W_SET"
+          echo "runner  : macos-latest / ${{ runner.arch }}"
+          echo "commit  : $GITHUB_SHA"
+
+      - name: Every header is self-contained (Apple Clang)
+        shell: bash
+        run: |
+          for h in stat/*.h; do
+            printf '#include "%s"\nint main(){return 0;}\n' "$h" > one.cpp
+            $CXX -std=c++20 -Wall -Wextra -pthread -I. -fsyntax-only one.cpp || exit 1
+          done
+          rm -f one.cpp
+          echo "all headers self-contained OK"
+
+      - name: Umbrella header (Apple Clang)
+        shell: bash
+        run: |
+          printf '#include "stat/all.h"\nint main(){return 0;}\n' > umb.cpp
+          $CXX -std=c++20 -Wall -Wextra -pthread -I. -fsyntax-only umb.cpp || exit 1
+          rm -f umb.cpp
+
+      - name: smoke_build.cpp (compile + run)
+        shell: bash
+        run: |
+          mkdir -p build
+          $CXX -std=c++20 -$OPT -Wall -Wextra -pthread -I. smoke_build.cpp -o build/smoke || exit 1
+          ./build/smoke || exit 1
+
+      - name: Compile every test entrypoint
+        shell: bash
+        run: |
+          mkdir -p build
+          for f in $(find test -name '*.cpp'); do
+            echo "compiling $f"
+            $CXX -std=c++20 -$OPT -Wall -Wextra -pthread -I. "$f" -o "build/$(basename "$f" .cpp)" || exit 1
+          done
+
+      - name: Run every test entrypoint
+        shell: bash
+        run: |
+          for e in build/*; do
+            [ -x "$e" ] || continue
+            [ "$e" = "build/smoke" ] && continue
+            echo "running $e"
+            "$e" || exit 1
+          done
+          echo "all test entrypoints passed"

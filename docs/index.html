@@ -3,16 +3,20 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Repository guide for decisioncpp, a header-only C++20 statistics library focused on numerical stability, bit-for-bit reproducibility, and zero build dependencies." />
   <title>decisioncpp</title>
   <style>
     :root {
+      color-scheme: light dark;
       --bg: #ffffff; --fg: #111827; --muted: #6b7280;
       --card: #f8fafc; --border: #e5e7eb; --accent: #2563eb;
+      --accent-weak: #eff6ff; --code: #f1f5f9;
     }
     @media (prefers-color-scheme: dark) {
       :root {
         --bg: #0b0f14; --fg: #e5e7eb; --muted: #94a3b8;
         --card: #111827; --border: #1f2937; --accent: #60a5fa;
+        --accent-weak: #152033; --code: #0f1722;
       }
     }
     * { box-sizing: border-box; }
@@ -21,81 +25,106 @@
       font: 15px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     main { max-width: 900px; margin: 0 auto; padding: 56px 20px 40px; }
+    main > section + section,
+    main > section + footer { margin-top: 44px; }
 
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    a:focus-visible, .btn:focus-visible {
+      outline: 2px solid var(--accent); outline-offset: 3px;
+    }
+    .skip {
+      position: absolute; left: -9999px; top: 0;
+      padding: 8px 14px; background: var(--accent); color: #fff;
+      border-radius: 0 0 8px 0; z-index: 10;
+    }
+    .skip:focus { left: 0; }
+
+    h1, h2 { text-wrap: balance; }
+    h1 {
+      font-size: 2.5rem; line-height: 1.15;
+      margin: 0 0 12px; letter-spacing: -0.03em; text-align: center;
+    }
+    h2 { font-size: 1.05rem; margin: 0 0 14px; letter-spacing: -0.01em; }
     .hero { text-align: center; }
     .eyebrow {
-      margin: 0 0 10px;
-      font-size: 0.82rem;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: var(--accent);
-      font-weight: 600;
-    }
-    h1 {
-      font-size: 2.5rem;
-      line-height: 1.15;
-      margin: 0 0 12px;
-      letter-spacing: -0.03em;
-      text-align: center;
+      margin: 0 0 10px; font-size: 0.82rem; letter-spacing: 0.14em;
+      text-transform: uppercase; color: var(--accent); font-weight: 600;
     }
     .lead {
-      max-width: 680px;
-      margin: 0 auto 20px;
-      color: var(--muted);
-      text-align: center;
+      max-width: 680px; margin: 0 auto 20px;
+      color: var(--muted); text-align: center;
     }
-    .meta {
-      display: flex; flex-wrap: wrap; justify-content: center;
-      gap: 8px; margin: 18px 0 24px;
-    }
+    .meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 18px 0 24px; }
     .meta span {
       font-size: 0.78rem; padding: 4px 10px; border-radius: 999px;
       background: var(--card); border: 1px solid var(--border); color: var(--muted);
     }
-    .actions {
-      display: flex; flex-wrap: wrap; justify-content: center;
-      gap: 10px; margin: 18px 0 0;
-    }
+    .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 18px 0 0; }
     .btn {
       display: inline-block; padding: 8px 14px; border-radius: 8px;
       border: 1px solid var(--border); color: var(--fg); background: var(--card);
       font-size: 0.9rem; text-decoration: none;
+      transition: border-color .15s ease, background-color .15s ease, transform .15s ease;
     }
+    .btn:hover { text-decoration: none; border-color: var(--accent); transform: translateY(-1px); }
     .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { text-decoration: underline; }
+    .btn.primary:hover { background: var(--accent); border-color: var(--accent); }
 
-    .community {
-      margin-top: 44px;
-      padding: 16px 18px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--card);
+    .panel {
+      padding: 20px 22px; border: 1px solid var(--border);
+      border-radius: 12px; background: var(--card);
     }
-    .community h2 {
-      font-size: 0.98rem;
-      margin: 0 0 8px;
-      color: var(--fg);
+    .panel > :last-child { margin-bottom: 0; }
+    .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    .card h3 { margin: 0 0 6px; font-size: 0.95rem; }
+    .card p { margin: 0; color: var(--muted); font-size: 0.88rem; }
+
+    .quick p { color: var(--muted); font-size: 0.9rem; margin: 0 0 12px; }
+    pre {
+      margin: 0; padding: 14px 16px; overflow-x: auto;
+      background: var(--code); border: 1px solid var(--border); border-radius: 8px;
+      font: 0.82rem/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--fg); tab-size: 4;
     }
-    .community ul {
-      margin: 0;
-      padding-left: 18px;
-      color: var(--muted);
-      font-size: 0.88rem;
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .hint { margin-top: 10px !important; font-size: 0.82rem !important; }
+
+    .layers { display: grid; gap: 10px; margin: 0; }
+    .layers > div {
+      display: grid; gap: 2px 18px; grid-template-columns: 190px 1fr;
+      padding-bottom: 10px; border-bottom: 1px solid var(--border);
     }
+    .layers > div:last-child { padding-bottom: 0; border-bottom: 0; }
+    .layers dt code { font-size: 0.85rem; color: var(--accent); }
+    .layers dd { margin: 0; color: var(--muted); font-size: 0.88rem; }
+
+    .evidence ul { margin: 0; padding-left: 18px; font-size: 0.9rem; }
+    .evidence li { margin: 6px 0; }
+    .evidence .note { color: var(--muted); font-size: 0.84rem; margin: 12px 0 0; }
+
+    .community ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 0.88rem; }
     .community li { margin: 4px 0; }
 
     .license {
-      margin-top: 24px; padding-top: 16px;
-      border-top: 1px solid var(--border);
+      padding-top: 16px; border-top: 1px solid var(--border);
       display: flex; flex-wrap: wrap; justify-content: center;
-      align-items: center; gap: 8px;
-      color: var(--muted); font-size: 0.85rem;
+      align-items: center; gap: 8px; color: var(--muted); font-size: 0.85rem;
+    }
+    @media (max-width: 600px) {
+      main { padding: 36px 16px 28px; }
+      h1 { font-size: 2rem; }
+      .layers > div { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .btn { transition: none; }
+      .btn:hover { transform: none; }
     }
   </style>
 </head>
 <body>
-<main>
+<a class="skip" href="#main">Skip to content</a>
+<main id="main">
   <section class="hero">
     <p class="eyebrow">Welcome</p>
     <h1>decisioncpp</h1>
@@ -113,29 +142,90 @@
       <span>Built-in thread pool</span>
     </div>
 
-    <div class="actions">
+    <nav class="actions" aria-label="Repository links">
       <a class="btn primary" href="https://github.com/MensuraStat/decisioncpp">Repository</a>
       <a class="btn" href="https://github.com/MensuraStat/decisioncpp/tree/master/stat">stat/</a>
       <a class="btn" href="https://github.com/MensuraStat/decisioncpp/tree/master/test">test/</a>
+      <a class="btn" href="https://github.com/MensuraStat/decisioncpp/blob/master/project-announcement.txt">Announcement</a>
+    </nav>
+  </section>
+
+  <section class="panel" aria-labelledby="highlights">
+    <h2 id="highlights">What the library stands on</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Numerical stability</h3>
+        <p>Welford / Chan merging, modified Gram–Schmidt with one reorthogonalisation, and explicitly formed residuals.</p>
+      </div>
+      <div class="card">
+        <h3>Bit-for-bit reproducibility</h3>
+        <p>Deterministic seeding with xoshiro256++ / SplitMix64; worker count does not affect results under the same stated premises.</p>
+      </div>
+      <div class="card">
+        <h3>Zero build dependencies</h3>
+        <p>Standard library only. Copy <code>stat/</code> into your include path — no build step, no linking.</p>
+      </div>
     </div>
   </section>
 
-  <section class="community">
-    <h2>Community Notice</h2>
+  <section class="panel quick" aria-labelledby="quickstart">
+    <h2 id="quickstart">Quick start</h2>
+    <p>Include a specific header, or the umbrella header <code>stat/all.h</code>:</p>
+    <pre><code>#include "stat/normal_model.h"
+#include "stat/xoshiro256pp.h"
+#include &lt;vector&gt;
+#include &lt;iostream&gt;
+
+int main()
+{
+    lib::math::normal_model&lt;double&gt; m;
+    m.fit(std::vector&lt;double&gt;{1.0, 2.0, 3.0, 4.0});
+    lib::gen_xoshiro256pp&lt;uint64_t&gt; rng(42);
+    std::cout &lt;&lt; m.get_mean() &lt;&lt; " " &lt;&lt; m.get_stddev() &lt;&lt; " " &lt;&lt; m.sample(rng) &lt;&lt; "\n";
+    return 0;
+}</code></pre>
+    <pre style="margin-top: 10px;"><code>g++ -std=c++20 -I/path/to/decisioncpp -O2 -pthread example.cpp -o example</code></pre>
+    <p class="hint">Use <code>-pthread</code> on GCC/Clang when using the thread pool; MSVC needs no extra flag.</p>
+  </section>
+
+  <section class="panel" aria-labelledby="layout">
+    <h2 id="layout">Three-layer structure</h2>
+    <dl class="layers">
+      <div><dt><code>lib::tools</code></dt><dd>Concepts, general utilities, and the determinism core (xoshiro256++ / SplitMix64 seeding).</dd></div>
+      <div><dt><code>lib::math</code></dt><dd>Statistical models, engines, and distributions.</dd></div>
+      <div><dt><code>lib::threadpool</code></dt><dd>Parallel executors built on the two layers (<code>*_par.h</code>).</dd></div>
+    </dl>
+    <p class="hint" style="color: var(--muted); font-size: 0.84rem; margin: 14px 0 0;">
+      Dependencies run in one direction only; each header carries its own exact includes, so a single header can be copied into any project.
+    </p>
+  </section>
+
+  <section class="panel evidence" aria-labelledby="evidence">
+    <h2 id="evidence">Evidence &amp; review</h2>
+    <ul>
+      <li><a href="https://github.com/MensuraStat/decisioncpp/tree/master/test">test/</a> — <code>math</code>, <code>tools</code>, <code>total</code> groups and <code>Test-statement.txt</code>.</li>
+      <li><a href="https://github.com/MensuraStat/decisioncpp/blob/master/project-announcement.txt">project-announcement.txt</a> — project announcement and review policy.</li>
+      <li><a href="https://github.com/MensuraStat/decisioncpp/blob/master/smoke_build.cpp">smoke_build.cpp</a> — umbrella-header build smoke check.</li>
+    </ul>
+    <p class="note">Floating-point outputs that depend on libm are classified informational; bit-level identity applies to integer streams and fixed-order block reductions.</p>
+  </section>
+
+  <section class="panel community" aria-labelledby="community">
+    <h2 id="community">Community Notice</h2>
     <ul>
       <li>Early-stage project under active development; public APIs may change before a stable release.</li>
       <li>Bug reports, numerical edge cases, and compiler feedback are welcome via <a href="https://github.com/MensuraStat/decisioncpp/issues">GitHub Issues</a>.</li>
-      <li>For reproducibility reports, please include compiler version, flags, seed, and worker count.</li>
+      <li>For reproducibility reports, please include compiler version, flags, seed, scalar type, chunk (block size), and worker count.</li>
     </ul>
   </section>
 
-  <div class="license">
+  <footer class="license">
     <span>License: MIT</span>
     <span>·</span>
     <a href="https://github.com/MensuraStat/decisioncpp/blob/master/LICENSE.txt">LICENSE.txt</a>
     <span>·</span>
     <span>Copyright (c) 2026 MensuraStat</span>
-  </div>
+  </footer>
 </main>
 </body>
 </html>

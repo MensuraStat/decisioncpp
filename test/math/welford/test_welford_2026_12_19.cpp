@@ -97,10 +97,10 @@ int main()
         CHECK("count_result() == 0 on empty", w.count_result() == 0);
         CHECK("mean_result() == 0 on empty", w.mean_result() == D(0));
         CHECK("variance_result() == 0 on empty (count <= 1 branch)", w.variance_result() == D(0));
-        CHECK("count_result() returns long long",
-            std::is_same_v<decltype(w.count_result()), long long>);
-        CHECK("default template argument is long double",
-            std::is_same_v<lib::math::welford<>, lib::math::welford<long double>>);
+        CHECK("count_result() returns size_t",
+            std::is_same_v<decltype(w.count_result()), size_t>);
+        CHECK("default template argument is double",
+            std::is_same_v<lib::math::welford<>, lib::math::welford<double>>);
 
         lib::math::welford<D> empty_other;
         w.set_diff(empty_other);
@@ -165,7 +165,7 @@ int main()
         for (int i = 0; i < 20000; ++i) v.push_back(static_cast<D>((lcg01() - 0.5L) * 200.0L));
         lib::math::welford<D> w = feed(v);
         const ref::moments r = ref::two_pass(v);
-        CHECK("20000 points: count correct", w.count_result() == static_cast<long long>(v.size()));
+        CHECK("20000 points: count correct", w.count_result() == static_cast<size_t>(v.size()));
         CHECK("20000 points: mean matches two-pass", near_l(w.mean_result(), r.mean, 1e-10L));
         CHECK("20000 points: variance matches two-pass", near_l(w.variance_result(), r.var, 1e-10L));
         CHECK("20000 points: variance is positive", w.variance_result() > 0);

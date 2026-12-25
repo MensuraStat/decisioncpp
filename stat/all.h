@@ -43,8 +43,6 @@
 #include "welford.h"
 #include "xoshiro256pp.h"
 #include "thread_runner.h"
-/* mathematical function */
-#include "math_function.h"
 /* bootstrap  */
 #include "bootstrap.h"
 #include "bootstrap_model.h"

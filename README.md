@@ -4,7 +4,6 @@
    
    ![C++20](https://img.shields.io/badge/C%2B%2B-20-blue) ![header-only](https://img.shields.io/badge/header--only-yes-2ea44f?style=flat-square)
    ![Statistics](https://img.shields.io/badge/statistics-library-blue?style=flat-square) ![License](https://img.shields.io/badge/license-MIT-green) 
-   ![Compilers](https://img.shields.io/badge/compilers-GCC%20%7C%20Clang%20%7C%20MSVC-007396?style=flat-square)
    [![stat/ headers](https://github.com/MensuraStat/decisioncpp/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/MensuraStat/decisioncpp/actions/workflows/ci.yml?query=branch%3Amaster)
   - **Language:** C++20 or later 
   - **Dependencies:** None (standard library only)

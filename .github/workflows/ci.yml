@@ -1,0 +1,67 @@
+name: reproducibility-check
+
+      # Use the runner's own VS installation; no msvc-dev-cmd action needed.
+      - name: Locate MSVC toolchain
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -property installationPath
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path $vcvars)) { throw "vcvars64.bat not found: $vcvars" }
+          "VCVARS=$vcvars" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Reproducibility preamble
+        shell: cmd
+        run: |
+          call "%VCVARS%" >nul
+          echo compiler :
+          cl 2>&1 | findstr /i "Version"
+          echo flags    : /std:c++20 /O2 /W4 (MSVC needs no -pthread)
+          echo scalar   : %SCALAR%
+          echo chunk    : %CHUNK%
+          echo seed     : %SEEDS%
+          echo W        : %W_SET%
+          echo runner   : windows-latest / x64
+          echo commit   : %GITHUB_SHA%
+
+      # /Zs is the MSVC equivalent of -fsyntax-only: syntax only, no template
+      # instantiation. Keeps this step about header self-containment.
+      - name: Every header is self-contained (MSVC)
+        shell: cmd
+        run: |
+          call "%VCVARS%" >nul
+          for %%h in (stat\*.h) do (
+            > one.cpp echo #include "%%h"
+            >> one.cpp echo int main(){return 0;}
+            cl /nologo /std:c++20 /W4 /I. /Zs one.cpp || exit /b 1
+          )
+          del one.cpp
+          echo all headers self-contained OK
+
+      - name: Umbrella header (MSVC)
+        shell: cmd
+        run: |
+          call "%VCVARS%" >nul
+          > umb.cpp echo #include "stat/all.h"
+          >> umb.cpp echo int main(){return 0;}
+          cl /nologo /std:c++20 /W4 /I. /Zs umb.cpp
+          del umb.cpp
+
+      - name: smoke_build.cpp (MSVC compile + run)
+        shell: cmd
+        run: |
+          call "%VCVARS%" >nul
+          cl /nologo /std:c++20 /O2 /W4 /I. smoke_build.cpp /Fe:smoke_msvc.exe || exit /b 1
+          smoke_msvc.exe
+          if errorlevel 1 exit /b 1
+          echo smoke_build.cpp exit=0
+
+      - name: Compile every test entrypoint (MSVC)
+        shell: cmd
+        run: |
+          call "%VCVARS%" >nul
+          if not exist build mkdir build
+          for /r test %%f in (*.cpp) do (
+            echo   compiling %%f
+            cl /nologo /std:c++20 /O2 /W4 /I. "%%f" /Fe:build\%%~nf.exe || exit /b 1
+          )

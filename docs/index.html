@@ -12,6 +12,7 @@
       --bg: #ffffff; --fg: #111827; --muted: #6b7280;
       --card: #f8fafc; --border: #e5e7eb; --accent: #2563eb;
       --ink: #3b82f6;
+      --hero-drop: 18px;
     }
     @media (prefers-color-scheme: dark) {
       :root {
@@ -55,7 +56,7 @@
 
     h1 { text-wrap: balance; }
     h1 { font-size: 2.7rem; line-height: 1.15; margin: 0 0 10px; letter-spacing: -0.03em; text-align: center; }
-    .hero { text-align: center; }
+    .hero { text-align: center; position: relative; top: var(--hero-drop); }
     .eyebrow {
       margin: 0 0 8px; font-size: 0.82rem; letter-spacing: 0.14em;
       text-transform: uppercase; color: var(--accent); font-weight: 600;
@@ -110,6 +111,7 @@
     .site-footer .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.76rem; }
 
     @media (max-width: 700px) {
+      :root { --hero-drop: 10px; }
       main { padding: 26px 14px 16px; }
       h1 { font-size: 2rem; }
       .chart { margin-top: 16px; }

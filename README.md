@@ -1,4 +1,4 @@
-# decisioncpp  
+   # **decisioncpp**
    Header-only C++20 statistics library focused on **numerical stability**,
    **bit-for-bit reproducibility**, and **zero build dependencies**.
    

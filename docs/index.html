@@ -47,8 +47,34 @@
     main {
       flex: 1 0 auto;
       display: flex; flex-direction: column; justify-content: center;
-      max-width: 1160px; width: 100%; margin: 0 auto;
-      padding: 30px 20px 18px;
+      max-width: 1240px; width: 100%; margin: 0 auto;
+      padding: 30px 16px 18px;
+    }
+
+    /* ---- EN / ZH switch: pure CSS, zero JS ---- */
+    .lang-switch {
+      position: absolute; width: 1px; height: 1px; opacity: 0;
+      margin: 0; padding: 0; border: 0;
+    }
+    .lang-toggle {
+      position: absolute; top: 18px; right: 20px; z-index: 5;
+      display: inline-block; padding: 4px 12px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--card);
+      color: var(--muted); font-size: .74rem; letter-spacing: .06em;
+      cursor: pointer; user-select: none;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .lang-toggle:hover { border-color: var(--accent); color: var(--accent); }
+    .lang-switch:focus-visible + .lang-toggle {
+      outline: 2px solid var(--accent); outline-offset: 3px;
+    }
+    .zh { display: none; }
+    .lang-switch:checked ~ * .en { display: none; }
+    .lang-switch:checked ~ * .zh { display: revert; }
+    /* Chinese glyphs inside SVG must not inherit the mono stack */
+    .chart text.zh {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI",
+                   "PingFang SC", "Microsoft YaHei", sans-serif;
     }
 
     a { color: var(--accent); text-decoration: none; }
@@ -68,19 +94,21 @@
       margin: 0 0 8px; font-size: 0.82rem; letter-spacing: 0.14em;
       text-transform: uppercase; color: var(--accent); font-weight: 600;
     }
-    .lead { max-width: 680px; margin: 0 auto 18px; color: var(--muted); text-align: center; }
-    .meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 16px 0 22px; }
-    .meta span {
-      font-size: 0.78rem; padding: 4px 10px; border-radius: 999px;
+    .lead { max-width: 860px; margin: 0 auto 18px; color: var(--muted); text-align: center; }
+    .lead .zh { letter-spacing: .03em; }
+    .meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin: 18px 0 24px; }
+    .meta > span {
+      font-size: 0.82rem; padding: 7px 24px; min-width: 108px;
+      text-align: center; border-radius: 999px;
       background: var(--card); border: 1px solid var(--border); color: var(--muted);
     }
-    .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin: 18px 0 0; }
+    .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; margin: 20px 0 0; }
     .btn {
-      display: inline-block; padding: 9px 16px; border-radius: 10px;
+      display: inline-block; padding: 10px 20px; border-radius: 10px;
       border: 1px solid var(--glass-edge); color: var(--fg); background: var(--glass);
       -webkit-backdrop-filter: blur(10px);
       backdrop-filter: blur(10px);
-      font-size: 0.9rem; text-decoration: none;
+      font-size: 0.94rem; text-decoration: none;
       transition: border-color .15s ease, background-color .15s ease, transform .15s ease;
     }
     .btn:hover { text-decoration: none; border-color: var(--accent); background: var(--glass-hover); transform: translateY(-1px); }
@@ -88,19 +116,7 @@
     .btn.primary:hover { background: var(--glass-primary); border-color: var(--glass-primary); }
 
     /* ---- main visual ---- */
-    .chart { position: relative; margin: 26px auto 0; width: 100%; color: var(--ink); }
-    .chart::before, .chart::after {
-      content: ""; position: absolute; top: 0; bottom: 26px; width: 1px;
-      background: var(--border); opacity: .85; pointer-events: none;
-    }
-    .chart::before { left: 0; }
-    .chart::after  { right: 0; }
-    .frame-corner {
-      position: absolute; width: 9px; height: 9px; pointer-events: none;
-      border-color: var(--accent); opacity: .55;
-    }
-    .frame-corner.tl { left: 0;  top: 0;  border-left: 1px solid; border-top: 1px solid; }
-    .frame-corner.tr { right: 0; top: 0;  border-right: 1px solid; border-top: 1px solid; }
+    .chart { margin: 26px auto 0; width: 100%; color: var(--ink); }
     .chart svg { display: block; width: 100%; height: auto; }
     .chart .band { fill: currentColor; }
     .chart .grid { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 6; }
@@ -146,14 +162,14 @@
       0%, 100% { border-color: var(--glass-edge); }
       50%      { border-color: var(--accent); }
     }
-    .meta span, .contract .tier {
+    .meta > span, .contract .tier {
       animation: chip-in .5s cubic-bezier(.2, .7, .3, 1) var(--d, 0s) both;
     }
-    .meta span:nth-child(1)   { --d: 0s; }
-    .meta span:nth-child(2)   { --d: .06s; }
-    .meta span:nth-child(3)   { --d: .12s; }
-    .meta span:nth-child(4)   { --d: .18s; }
-    .meta span:nth-child(5)   { --d: .24s; }
+    .meta > span:nth-child(1)   { --d: 0s; }
+    .meta > span:nth-child(2)   { --d: .06s; }
+    .meta > span:nth-child(3)   { --d: .12s; }
+    .meta > span:nth-child(4)   { --d: .18s; }
+    .meta > span:nth-child(5)   { --d: .24s; }
     .contract .tier:nth-child(2) { --d: .08s; }
     .contract .tier:nth-child(3) { --d: .16s; }
     .contract .tier:nth-child(4) { --d: .24s; }
@@ -174,22 +190,28 @@
 
     @media (max-width: 700px) {
       :root { --hero-drop: 16px; }
-      main { padding: 26px 14px 16px; }
+      main { padding: 26px 10px 16px; }
       h1 { font-size: 2rem; }
       .actions { gap: 12px; }
       .chart { margin-top: 18px; }
-      .chart .cover, .chart .ylab, .chart .annot { display: none; }
+      .chart .cover, .chart .ylab, .chart .annot,
+      .lang-switch:checked ~ * .chart .annot.zh { display: none; }
+      .lang-toggle { top: 12px; right: 14px; }
+      .meta > span { min-width: 0; padding: 6px 16px; }
+      .meta { gap: 10px; }
       .contract { margin-top: 18px; gap: 7px; font-size: 0.66rem; }
       .site-footer { padding: 14px 14px 16px; }
     }
     @media (prefers-reduced-motion: reduce) {
       .btn { transition: none; }
       .btn:hover { transform: none; }
-      .meta span, .contract .tier, .contract .tier.bitwise { animation: none; }
+      .meta > span, .contract .tier, .contract .tier.bitwise { animation: none; }
     }
   </style>
 </head>
 <body>
+<input type="checkbox" id="lang-zh" class="lang-switch" aria-label="Switch language / 切换语言" />
+<label for="lang-zh" class="lang-toggle" title="Switch language / 切换语言">EN / 中文</label>
 <div class="watermark" aria-hidden="true">
   <svg viewBox="0 0 1440 900" preserveAspectRatio="none">
     <path class="wf" d="M 0.00,689.86 L 12.00,689.81 L 24.00,689.76 L 36.00,689.69 L 48.00,689.60 L 60.00,689.48 L 72.00,689.34 L 84.00,689.16 L 96.00,688.94 L 108.00,688.67 L 120.00,688.34 L 132.00,687.93 L 144.00,687.43 L 156.00,686.83 L 168.00,686.10 L 180.00,685.22 L 192.00,684.18 L 204.00,682.94 L 216.00,681.47 L 228.00,679.74 L 240.00,677.72 L 252.00,675.36 L 264.00,672.63 L 276.00,669.48 L 288.00,665.86 L 300.00,661.74 L 312.00,657.05 L 324.00,651.76 L 336.00,645.82 L 348.00,639.18 L 360.00,631.81 L 372.00,623.65 L 384.00,614.69 L 396.00,604.90 L 408.00,594.27 L 420.00,582.78 L 432.00,570.44 L 444.00,557.28 L 456.00,543.32 L 468.00,528.62 L 480.00,513.22 L 492.00,497.22 L 504.00,480.70 L 516.00,463.77 L 528.00,446.55 L 540.00,429.19 L 552.00,411.83 L 564.00,394.63 L 576.00,377.76 L 588.00,361.38 L 600.00,345.68 L 612.00,330.83 L 624.00,317.01 L 636.00,304.36 L 648.00,293.06 L 660.00,283.24 L 672.00,275.02 L 684.00,268.51 L 696.00,263.81 L 708.00,260.95 L 720.00,260.00 L 732.00,260.95 L 744.00,263.81 L 756.00,268.51 L 768.00,275.02 L 780.00,283.24 L 792.00,293.06 L 804.00,304.36 L 816.00,317.01 L 828.00,330.83 L 840.00,345.68 L 852.00,361.38 L 864.00,377.76 L 876.00,394.63 L 888.00,411.83 L 900.00,429.19 L 912.00,446.55 L 924.00,463.77 L 936.00,480.70 L 948.00,497.22 L 960.00,513.22 L 972.00,528.62 L 984.00,543.32 L 996.00,557.28 L 1008.00,570.44 L 1020.00,582.78 L 1032.00,594.27 L 1044.00,604.90 L 1056.00,614.69 L 1068.00,623.65 L 1080.00,631.81 L 1092.00,639.18 L 1104.00,645.82 L 1116.00,651.76 L 1128.00,657.05 L 1140.00,661.74 L 1152.00,665.86 L 1164.00,669.48 L 1176.00,672.63 L 1188.00,675.36 L 1200.00,677.72 L 1212.00,679.74 L 1224.00,681.47 L 1236.00,682.94 L 1248.00,684.18 L 1260.00,685.22 L 1272.00,686.10 L 1284.00,686.83 L 1296.00,687.43 L 1308.00,687.93 L 1320.00,688.34 L 1332.00,688.67 L 1344.00,688.94 L 1356.00,689.16 L 1368.00,689.34 L 1380.00,689.48 L 1392.00,689.60 L 1404.00,689.69 L 1416.00,689.76 L 1428.00,689.81 L 1440.00,689.86 L 1440,900 L 0,900 Z" />
@@ -197,36 +219,35 @@
   </svg>
 </div>
 
-<a class="skip" href="#main">Skip to content</a>
+<a class="skip" href="#main"><span class="en">Skip to content</span><span class="zh" lang="zh-CN">跳到正文</span></a>
 <main id="main">
   <section class="hero">
-    <p class="eyebrow">Welcome</p>
+    <p class="eyebrow"><span class="en">Welcome</span><span class="zh" lang="zh-CN">欢迎</span></p>
     <h1>decisioncpp</h1>
     <p class="lead">
-      Focused on <strong>numerical stability</strong>,
+      <span class="en">Focused on <strong>numerical stability</strong>,
       <strong>bit-for-bit reproducibility</strong>, and
-      <strong>zero build dependencies</strong>.
+      <strong>zero build dependencies</strong>.</span>
+      <span class="zh" lang="zh-CN">专注<strong>数值稳定性</strong>、<strong>位级一致</strong>与<strong>零构建依赖</strong>。</span>
     </p>
 
     <div class="meta">
       <span>C++20</span>
-      <span>Header-only</span>
-      <span>Standard library only</span>
+      <span><span class="en">Header-only</span><span class="zh" lang="zh-CN">纯头文件</span></span>
+      <span><span class="en">Standard library only</span><span class="zh" lang="zh-CN">仅标准库</span></span>
       <span>MIT</span>
-      <span>Built-in thread pool</span>
+      <span><span class="en">Built-in thread pool</span><span class="zh" lang="zh-CN">内置线程池</span></span>
     </div>
 
     <nav class="actions" aria-label="Repository links">
-      <a class="btn primary" href="https://github.com/MensuraStat/decisioncpp">Repository</a>
+      <a class="btn primary" href="https://github.com/MensuraStat/decisioncpp"><span class="en">Repository</span><span class="zh" lang="zh-CN">仓库</span></a>
       <a class="btn" href="https://github.com/MensuraStat/decisioncpp/tree/master/stat">stat/</a>
       <a class="btn" href="https://github.com/MensuraStat/decisioncpp/tree/master/test">test/</a>
-      <a class="btn" href="https://github.com/MensuraStat/decisioncpp/blob/master/project-announcement.txt">Announcement</a>
+      <a class="btn" href="https://github.com/MensuraStat/decisioncpp/blob/master/project-announcement.txt"><span class="en">Announcement</span><span class="zh" lang="zh-CN">项目公告</span></a>
     </nav>
   </section>
 
   <figure class="chart">
-    <span class="frame-corner tl" aria-hidden="true"></span>
-    <span class="frame-corner tr" aria-hidden="true"></span>
     <svg viewBox="0 0 1200 440" aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
@@ -264,26 +285,28 @@
       <text class="xlab" x="894.32" y="378">+2&#963;</text>
       <text class="xlab" x="1037.47" y="378">+3&#963;</text>
       <text class="peak" x="608.00" y="40">&#966;(0) = 1 / &radic;(2&#960;)</text>
-      <text class="annot" x="90" y="72">STANDARD NORMAL</text>
+      <text class="annot en" x="90" y="72">STANDARD NORMAL</text>
+      <text class="annot zh" lang="zh-CN" x="90" y="72">标准正态分布</text>
       <text class="annot" x="90" y="88">&#956; = 0 &#183; &#963;&#178; = 1</text>
-      <text class="annot" x="90" y="104">support: x &#8712; &#8477;</text>
+      <text class="annot en" x="90" y="104">support: x &#8712; &#8477;</text>
+      <text class="annot zh" lang="zh-CN" x="90" y="104">支撑集：x &#8712; &#8477;</text>
       <text class="cover" x="751.16" y="72">&#177;1&#963; &#183; 68.27%</text>
       <text class="cover" x="894.32" y="88">&#177;2&#963; &#183; 95.45%</text>
       <text class="cover" x="1037.47" y="104">&#177;3&#963; &#183; 99.73%</text>
     </svg>
-    <figcaption>&#966;(x) = exp(&#8722;x&#178;/2) / &radic;(2&#960;) &#183; N(0, 1), schematic &#8212; not a library API output</figcaption>
+    <figcaption><span class="en">&#966;(x) = exp(&#8722;x&#178;/2) / &radic;(2&#960;) &#183; N(0, 1), schematic &#8212; not a library API output</span><span class="zh" lang="zh-CN">&#966;(x) = exp(&#8722;x&#178;/2) / &radic;(2&#960;) &#183; N(0, 1)，密度示意 &#8212; 非库 API 输出</span></figcaption>
   </figure>
 
   <div class="contract" aria-label="Determinism contract tiers">
-    <span class="label">contract tiers</span>
-    <span class="tier bitwise">bitwise</span>
-    <span class="tier">tolerance</span>
-    <span class="tier">unspecified</span>
+    <span class="label"><span class="en">contract tiers</span><span class="zh" lang="zh-CN">契约档位</span></span>
+    <span class="tier bitwise"><span class="en">bitwise</span><span class="zh" lang="zh-CN">位级一致</span></span>
+    <span class="tier"><span class="en">tolerance</span><span class="zh" lang="zh-CN">容差一致</span></span>
+    <span class="tier"><span class="en">commitment</span><span class="zh" lang="zh-CN">承若</span></span>
   </div>
 </main>
 
 <footer class="site-footer">
-  <p class="tagline">Bitwise identity on the computational path &#8212; not a claim of scientific reproducibility.</p>
+  <p class="tagline"><span class="en">Bitwise identity on the computational path &#8212; not a claim of scientific reproducibility.</span><span class="zh" lang="zh-CN">位级一致是计算路径上的确定性契约 &#8212; 不是科学可复现性保证。</span></p>
   <span class="mono">lib::tools &#8594; lib::math &#8594; lib::threadpool</span>
   <span class="sep">&#183;</span>
   <a href="https://github.com/MensuraStat/decisioncpp/blob/master/LICENSE.txt">MIT</a>
@@ -292,4 +315,3 @@
 </footer>
 </body>
 </html>
-

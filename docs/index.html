@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en">
 <head>
@@ -20,13 +21,19 @@
       }
     }
     * { box-sizing: border-box; }
+    html { min-height: 100%; }
     body {
-      margin: 0; background: var(--bg); color: var(--fg);
+      margin: 0; min-height: 100vh;
+      display: flex; flex-direction: column;
+      background: var(--bg); color: var(--fg);
       font: 15px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
-    main { max-width: 900px; margin: 0 auto; padding: 56px 20px 40px; }
-    main > section + section,
-    main > section + footer { margin-top: 44px; }
+    main {
+      flex: 1 0 auto;
+      display: flex; flex-direction: column; justify-content: center;
+      max-width: 900px; width: 100%; margin: 0 auto;
+      padding: 56px 20px 40px;
+    }
 
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
@@ -40,12 +47,11 @@
     }
     .skip:focus { left: 0; }
 
-    h1, h2 { text-wrap: balance; }
+    h1 { text-wrap: balance; }
     h1 {
       font-size: 2.5rem; line-height: 1.15;
       margin: 0 0 12px; letter-spacing: -0.03em; text-align: center;
     }
-    h2 { font-size: 1.05rem; margin: 0 0 14px; letter-spacing: -0.01em; }
     .hero { text-align: center; }
     .eyebrow {
       margin: 0 0 10px; font-size: 0.82rem; letter-spacing: 0.14em;
@@ -71,50 +77,25 @@
     .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
     .btn.primary:hover { background: var(--accent); border-color: var(--accent); }
 
-    .panel {
-      padding: 20px 22px; border: 1px solid var(--border);
-      border-radius: 12px; background: var(--card);
+    .site-footer {
+      flex-shrink: 0;
+      border-top: 1px solid var(--border);
+      padding: 18px 20px 22px;
+      display: flex; flex-wrap: wrap; justify-content: center; align-items: center;
+      gap: 6px 10px;
+      color: var(--muted); font-size: 0.8rem; text-align: center;
     }
-    .panel > :last-child { margin-bottom: 0; }
-    .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-    .card h3 { margin: 0 0 6px; font-size: 0.95rem; }
-    .card p { margin: 0; color: var(--muted); font-size: 0.88rem; }
-
-    .quick p { color: var(--muted); font-size: 0.9rem; margin: 0 0 12px; }
-    pre {
-      margin: 0; padding: 14px 16px; overflow-x: auto;
-      background: var(--code); border: 1px solid var(--border); border-radius: 8px;
-      font: 0.82rem/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      color: var(--fg); tab-size: 4;
+    .site-footer .tagline { flex: 1 0 100%; margin: 0 0 4px; }
+    .site-footer .sep { opacity: .5; }
+    .site-footer .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.76rem;
     }
-    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-    .hint { margin-top: 10px !important; font-size: 0.82rem !important; }
 
-    .layers { display: grid; gap: 10px; margin: 0; }
-    .layers > div {
-      display: grid; gap: 2px 18px; grid-template-columns: 190px 1fr;
-      padding-bottom: 10px; border-bottom: 1px solid var(--border);
-    }
-    .layers > div:last-child { padding-bottom: 0; border-bottom: 0; }
-    .layers dt code { font-size: 0.85rem; color: var(--accent); }
-    .layers dd { margin: 0; color: var(--muted); font-size: 0.88rem; }
-
-    .evidence ul { margin: 0; padding-left: 18px; font-size: 0.9rem; }
-    .evidence li { margin: 6px 0; }
-    .evidence .note { color: var(--muted); font-size: 0.84rem; margin: 12px 0 0; }
-
-    .community ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 0.88rem; }
-    .community li { margin: 4px 0; }
-
-    .license {
-      padding-top: 16px; border-top: 1px solid var(--border);
-      display: flex; flex-wrap: wrap; justify-content: center;
-      align-items: center; gap: 8px; color: var(--muted); font-size: 0.85rem;
-    }
     @media (max-width: 600px) {
       main { padding: 36px 16px 28px; }
       h1 { font-size: 2rem; }
-      .layers > div { grid-template-columns: 1fr; }
+      .site-footer { padding: 16px 16px 20px; }
     }
     @media (prefers-reduced-motion: reduce) {
       .btn { transition: none; }
@@ -149,83 +130,16 @@
       <a class="btn" href="https://github.com/MensuraStat/decisioncpp/blob/master/project-announcement.txt">Announcement</a>
     </nav>
   </section>
-
-  <section class="panel" aria-labelledby="highlights">
-    <h2 id="highlights">What the library stands on</h2>
-    <div class="grid">
-      <div class="card">
-        <h3>Numerical stability</h3>
-        <p>Welford / Chan merging, modified Gram–Schmidt with one reorthogonalisation, and explicitly formed residuals.</p>
-      </div>
-      <div class="card">
-        <h3>Bit-for-bit reproducibility</h3>
-        <p>Deterministic seeding with xoshiro256++ / SplitMix64; worker count does not affect results under the same stated premises.</p>
-      </div>
-      <div class="card">
-        <h3>Zero build dependencies</h3>
-        <p>Standard library only. Copy <code>stat/</code> into your include path — no build step, no linking.</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="panel quick" aria-labelledby="quickstart">
-    <h2 id="quickstart">Quick start</h2>
-    <p>Include a specific header, or the umbrella header <code>stat/all.h</code>:</p>
-    <pre><code>#include "stat/normal_model.h"
-#include "stat/xoshiro256pp.h"
-#include &lt;vector&gt;
-#include &lt;iostream&gt;
-
-int main()
-{
-    lib::math::normal_model&lt;double&gt; m;
-    m.fit(std::vector&lt;double&gt;{1.0, 2.0, 3.0, 4.0});
-    lib::gen_xoshiro256pp&lt;uint64_t&gt; rng(42);
-    std::cout &lt;&lt; m.get_mean() &lt;&lt; " " &lt;&lt; m.get_stddev() &lt;&lt; " " &lt;&lt; m.sample(rng) &lt;&lt; "\n";
-    return 0;
-}</code></pre>
-    <pre style="margin-top: 10px;"><code>g++ -std=c++20 -I/path/to/decisioncpp -O2 -pthread example.cpp -o example</code></pre>
-    <p class="hint">Use <code>-pthread</code> on GCC/Clang when using the thread pool; MSVC needs no extra flag.</p>
-  </section>
-
-  <section class="panel" aria-labelledby="layout">
-    <h2 id="layout">Three-layer structure</h2>
-    <dl class="layers">
-      <div><dt><code>lib::tools</code></dt><dd>Concepts, general utilities, and the determinism core (xoshiro256++ / SplitMix64 seeding).</dd></div>
-      <div><dt><code>lib::math</code></dt><dd>Statistical models, engines, and distributions.</dd></div>
-      <div><dt><code>lib::threadpool</code></dt><dd>Parallel executors built on the two layers (<code>*_par.h</code>).</dd></div>
-    </dl>
-    <p class="hint" style="color: var(--muted); font-size: 0.84rem; margin: 14px 0 0;">
-      Dependencies run in one direction only; each header carries its own exact includes, so a single header can be copied into any project.
-    </p>
-  </section>
-
-  <section class="panel evidence" aria-labelledby="evidence">
-    <h2 id="evidence">Evidence &amp; review</h2>
-    <ul>
-      <li><a href="https://github.com/MensuraStat/decisioncpp/tree/master/test">test/</a> — <code>math</code>, <code>tools</code>, <code>total</code> groups. </code>.</li>
-      <li><a href="https://github.com/MensuraStat/decisioncpp/blob/master/project-announcement.txt">project-announcement.txt</a> — project announcement and review policy.</li>
-      <li><a href="https://github.com/MensuraStat/decisioncpp/blob/master/smoke_build.cpp">smoke_build.cpp</a> — umbrella-header build smoke check.</li>
-    </ul>
-    <p class="note">Floating-point outputs that depend on libm are classified informational; bit-level identity applies to integer streams and fixed-order block reductions.</p>
-  </section>
-
-  <section class="panel community" aria-labelledby="community">
-    <h2 id="community">Community Notice</h2>
-    <ul>
-      <li>Early-stage project under active development; public APIs may change before a stable release.</li>
-      <li>Bug reports, numerical edge cases, and compiler feedback are welcome via <a href="https://github.com/MensuraStat/decisioncpp/issues">GitHub Issues</a>.</li>
-      <li>For reproducibility reports, please include compiler version, flags, seed, scalar type, chunk (block size), and worker count.</li>
-    </ul>
-  </section>
-
-  <footer class="license">
-    <span>License: MIT</span>
-    <span>·</span>
-    <a href="https://github.com/MensuraStat/decisioncpp/blob/master/LICENSE.txt">LICENSE.txt</a>
-    <span>·</span>
-    <span>Copyright (c) 2026 MensuraStat</span>
-  </footer>
 </main>
+
+<footer class="site-footer">
+  <p class="tagline">Bitwise identity on the computational path — not a claim of scientific reproducibility.</p>
+  <span class="mono">lib::tools → lib::math → lib::threadpool</span>
+  <span class="sep">·</span>
+  <a href="https://github.com/MensuraStat/decisioncpp/blob/master/LICENSE.txt">MIT</a>
+  <span class="sep">·</span>
+  <span>Copyright (c) 2026 MensuraStat</span>
+</footer>
 </body>
 </html>
+

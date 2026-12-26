@@ -1,4 +1,7 @@
    # **decisioncpp**
+
+   English | [中文](https://github.com/MensuraStat/decisioncpp/blob/master/.github/README_zh.md)
+   
    Header-only C++20 statistics library focused on **numerical stability**,
    **bit-for-bit reproducibility**, and **zero build dependencies**.
    

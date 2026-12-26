@@ -23,6 +23,9 @@
 ///  U = (next() >> 11) · 2⁻⁵³
 /// x·R = (x_hi·R_hi)·2⁶⁴ + (x_hi·R_lo + x_lo·R_hi)·2³² + x_lo·R_lo
 /// hi = x_hi·R_hi + ⌊(mid1 + (mid2 >> 32)) / 2³²⌋   
+///  U = (next() >> 11) · 2⁻⁵³  ∈ [0,1), 2^53 equally-spaced grid points
+///      (0 included with probability 2^-53; 1 excluded). Callers needing log(U)
+///      must handle u=0 explicitly.
 
 namespace lib
 {

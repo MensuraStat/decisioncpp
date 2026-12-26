@@ -16,8 +16,10 @@
 ///        λ ≥ 10 : Ahrens–Dieter exponential jump. s←s−ln(U); stop when s>λ, return k−1
 ///        Both methods share the same distribution: E = Var = λ;
 ///          the threshold is fixed during construction, and samples are assigned only once.
-///        Hard contract: uniform01() ∈ (0,1), must not return 0 or 1; both methods share this.
-///        The rng overload clamps a 0 draw to numeric_limits<T>::min() as a defensive fallback.
+///        Contract: uniform01() ∈ [0,1) — 2^53 equally-spaced grid points, includes 0
+///          (probability 2^-53), excludes 1; both methods share this.
+///        The rng overload maps a 0 draw to numeric_limits<T>::min() so log(U) stays finite;
+///          callers using the templated sample(Uniform01) entry must handle u=0 themselves.
 ///        The statistics layer (log_likelihood / score / aic / bic) only recognizes (λ, n, k), not the fitted state./
 
 namespace lib
@@ -116,7 +118,7 @@ namespace lib
 				if (static_cast<T>(k) >= lambda)
 				{
 					const T lsf = log_sf(k);
-					if (lsf >= T(0)) return T(0);
+					if (lsf >= T(0)) return -std::numeric_limits<T>::infinity();
 					return std::log(-std::expm1(lsf));
 				}
 

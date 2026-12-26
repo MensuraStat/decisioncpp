@@ -8,6 +8,21 @@
 #include "bootstrap.h"
 #include "tools.h"
 
+/// @note Contract for D (default D = empirical<T>, the only wired distribution today):
+///   - static D::fit(span<const T>) -> Param        (called by bootstrap_model::fit)
+///   - D(span<const T>)                            (fit() constructs the resampling source)
+///   - D with(Param) const -> D                    (fit() and fit_with() apply parameters)
+///   - sample(gen_xoshiro256pp<URBG>&, size_t n) -> vector<T>, non-empty
+///   empirical<T>::parameter is an empty type and with() is identity, so
+///   bootstrap_model::fit performs the nonparametric bootstrap via channel (b)
+///   (it calls bootstrap::incoming(fitted.with(theta), ..., x.size())).
+///   empirical<T>::sample uses mulhi64 without rejection; n == 0 means "use the
+///   original sample size m" (see bootstrap_par::fit_with which always passes n > 0).
+///   A custom parameterised D must supply all four; normal / poisson types
+///   in this library do not yet implement fit/with and are not usable as D.
+///   Default-constructed bootstrap_model holds an empty dist: fit() is fine
+///   (it rebuilds from x), but fit_with() throws "distribution produced an empty sample".
+
 namespace lib
 {
     namespace math

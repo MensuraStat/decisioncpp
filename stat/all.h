@@ -1,5 +1,6 @@
 #pragma once
 
+/// bit-for-bit-----------------------------------------------------------------------------------------------
 /// ***                            Welcome to the world of statistics !                                   ***
 /// ==========================================================================================================
 /// ||                                 ##  Introduction & Usage  ##                                         ||
@@ -9,7 +10,7 @@
 /// ||       * A compiler that supports C++20 ,For example:                                                 ||
 /// ||          - GCC            11+                                                                        ||
 /// ||          - Clang          14+                                                                        ||
-/// ||          - MSVC            VS2019 16.11+ (/std:c++20) or VS2022 17+                                  ||
+/// ||          - MSVC           VS2019 16.11+ (/std:c++20) or VS2022 17+                                   ||
 /// ||          - AppleClang     Xcode 16+ / macOS 15 SDK                                                   ||
 /// ||   - Structure & Dependency :                                                                         ||
 /// ||       * lib::'tools' | * lib::math::'function'  |  * lib::threadpool::'function'                     ||
@@ -65,3 +66,6 @@
 #include "poisson_par.h"
 /* Bayesian */
 #include "mcmc.h"
+#include "bayesian.h"
+#include "mcmc_par.h"
+#include "bayesian_par.h"

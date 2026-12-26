@@ -18,6 +18,8 @@
 ///  log f(x) = −(x−μ)² / (2σ²) − ln σ − ½ln(2π)
 ///  Z = √(−2 ln U₁) · cos(2π U₂)
 ///  X = μ + σZ    *
+/// ///  U₁ is taken as 1 − uniform01() (so U₁ ∈ (0,1], ln U₁ finite even when
+///  uniform01() returns 0 — that draw yields U₁=1 and z=0).  *
 
 namespace lib
 {

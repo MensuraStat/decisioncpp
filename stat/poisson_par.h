@@ -145,7 +145,7 @@ namespace lib
 			public:
 				result(std::span<const T> s, T lam) : s_(s), dist_(lam), lambda_(lam) {}
 
-				T pdf(size_t k) const { return dist_.pmf(k); }
+				T pmf(size_t k) const { return dist_.pmf(k); }
 				T cdf(size_t k) const { return dist_.cdf(k); }
 				T log_pdf(size_t k) const { return dist_.log_pdf(k); }
 				T log_cdf(size_t k) const { return dist_.log_cdf(k); }

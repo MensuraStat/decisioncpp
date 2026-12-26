@@ -14,8 +14,26 @@
 #include "welford.h"
 
 /// @note***
-///   Nonparametric: F̂ₙ, X* ~ i.i.d. F̂ₙ          —— D = empirical
-///   Parametric:    X* ~ D(θ̂), length = n          —— D = normal/poisson/...
+///   Resampling channels (the two incoming() overloads are disjoint):
+///     (a) Nonparametric — incoming(IN, range, fn) with is_resampleable<IN>:
+///         F̂ₙ, X* ~ i.i.d. F̂ₙ, drawn with pick_dist(0, n-1) (Lemire rejection, unbiased).
+///         Used by bootstrap_par::run_pipeline -> fit / fit_process / fit_mean / fit_variance,
+///         and by math::bootstrap when called directly with a vector/span.
+///     (b) Distribution-driven — incoming(D, B, fn, n) with !is_resampleable<D>:
+///         D only needs sample(gen_xoshiro256pp&, n) -> vector<T> (non-empty).
+///         There is NO θ̂ fitting in this channel; the caller supplies an already-parameterised D,
+///         e.g. via bootstrap_model::fit_with(theta, ...) or a custom D::with(param).
+///         Used by bootstrap_model::fit (D = empirical<T>) and by the fit_with* family.
+///         The normal / poisson types in this library do NOT yet satisfy this contract.
+///         The older "Parametric: X* ~ D(θ̂), D = normal/poisson/..." wording was a roadmap,
+///         not current API; only empirical<T> is wired today.
+///   θ̂ fitting lives in bootstrap_model::fit: D::fit(...) -> theta, then D(x).with(theta).
+///         For the default D = empirical<T>, parameter is empty and with() is identity,
+///         so fit() produces the nonparametric bootstrap THROUGH CHANNEL (b).
+///   Index note: (a) uses Lemire rejection in ran_xoshiro256pp::operator();
+///         empirical<T>::sample in (b) uses plain mulhi64(r, m) without rejection.
+///         They agree bit-for-bit when n is a power of two; otherwise they differ only
+///         on the ~2^-64 rejection tail (negligible, but the two paths are not identical code).
 ///   Statistic θ̂* = s(X*)
 ///   Quantile: R-7 / type-7, idx = p*(n-1) linear interpolation
 ///   Interval: percentile / basic (bca is a shift approximation, not Efron BCa, no z₀/a)
@@ -24,7 +42,8 @@
 ///         bitwise identity with the serial stream needs one block plus the
 ///         correspondingly derived seed.
 ///   Reuse: reset() reuses capacity, release() truly frees memory; sorted in process() is a snapshot,
-///         merge() reorders it and clears get_all (only sorted carries forward)/
+///         merge() reorders it and clears get_all (only sorted carries forward)
+
 
 namespace lib
 {

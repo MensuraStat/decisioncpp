@@ -23,8 +23,10 @@
 ///  3) Worker does not capture this: own / flat / view / atomic are all held by value via shared_ptr.
 ///     run_pipeline returns and everything is destructed, no dangling pointers.
 ///  4) Seed: Block k uses base_seed ^ mix64(k+1) to derive (based on block number, not global round),
-///     not using rng_discard. Same seed + same CHUNK + same W → bit-for-bit identical;
-///     bit-for-bit identical to "single-thread running rounds directly" only when range <= CHUNK (single block).
+///     not using rng_discard. Same (seed, CHUNK, range) reproduces bit-for-bit for EVERY pool size W;
+///     W only decides which worker claims a block, never the block's seed or contents.
+///     Bit-for-bit identical to "single-thread running rounds directly" only when range <= CHUNK
+///     (single block): each block re-seeds from the base instead of continuing one global stream.
 ///     lib::seed() changes on every call; for reproducibility, the caller must explicitly pass seed.
 ///  5) Data: Blocks only slice "round intervals"; each round redraws with replacement from the full sample view, never slicing sub-spans
 ///     (otherwise n in pick_dist(0, n-1) inside math::bootstrap::incoming would drift).
@@ -33,10 +35,14 @@
 ///  7) get_all_ref / begin / end are borrowed references; dangling once the lock is released, same lifetime as the object;
 ///     for copies use get_all(). reset() reuses, release() truly returns the memory.
 /// @warning NOT thread-safe with respect to concurrent calls.
-///   Two threads calling fit() concurrently may read each other's
-///   resample buffer. batch_mtx_ covers run_pipeline internally but
-///   releases before fit() reads flat_. Callers MUST serialize fit()
-///   externally, or use fit_with() which holds batch_mtx_ throughout./
+///   publish_mtx_ makes every access to flat_ race-free (no UB), but the logical
+///   pairing of one run with its OWN result is not protected: batch_mtx_ covers
+///   run_pipeline internally yet releases before fit() reads flat_, so another
+///   thread can publish a complete batch in between and fit() may return that
+///   other batch's replicates. Callers MUST serialize fit() / fit_process() /
+///   get_all_process() externally, or use fit_with() / fit_with_process(),
+///   whose fit_with_impl holds batch_mtx_ across submit -> wait_all -> publish.
+
 
 namespace lib
 {

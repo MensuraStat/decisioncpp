@@ -10,7 +10,13 @@
 //   FIX-1: merge() returns (n, mean, m2), not just mean.
 //   FIX-2: no begin_batch/wait_all(bid) -- those APIs do not exist; use submit+wait_all.
 //   FIX-5: run_until rotates round seed and reports real elapsed time.
-//   FIX-6: one welford slot per logical block => deterministic reduction order./
+//   FIX-6: one welford slot per logical block => deterministic reduction order.
+//   FIX-7: run_until's inner chunking depends on LOGICAL ROUNDS only, NEVER on
+//     pool_size(). Otherwise W changes nblk and block seeds, breaking the
+//     "worker count does not affect results" contract. W=1 baseline is kept:
+//     one logical block per round, block_seed = rseed ^ mix64(1).
+//   Reproducibility: bit-level identity covers price / se / ci / paths / converged.
+//     elapsed_ms (mcfp_result.ms) is wall-clock and informational only.
 
 #include <algorithm>
 #include <atomic>
@@ -108,6 +114,38 @@ namespace lib
                 return finish(a.mean, a.m2, a.n, elapsed_ms_since(t0), z);
             }
 
+            // ---- Fn version: remaining two of the trio (same kernel as model) ----
+            template <class Fn>
+                requires std::invocable<Fn&, lib::gen_xoshiro256pp<uint64_t>&>&&
+            std::copy_constructible<std::decay_t<Fn>>
+                mcfp_result<T> run_many(std::size_t batches, std::size_t per_batch,
+                    Fn&& f, T z = T(1.96))
+            {
+                if (batches == 0 || per_batch == 0)
+                {
+                    throw std::invalid_argument("mc run_many: batches/per_batch must be > 0");
+                }
+                std::decay_t<Fn> fn(std::forward<Fn>(f));
+                return run_impl(batches * per_batch, per_batch, 0, z,
+                    [fn](auto& rng, auto&) mutable { return fn(rng); });
+            }
+
+            template <class Fn>
+                requires std::invocable<Fn&, lib::gen_xoshiro256pp<uint64_t>&>&&
+            std::copy_constructible<std::decay_t<Fn>>
+                mcfp_result<T> run_until(T rel_eps, std::size_t min_paths, std::size_t chunk,
+                    Fn&& f, T z = T(1.96), std::size_t max_paths = 10'000'000,
+                    T abs_eps = T(1e-8))
+            {
+                if (!(rel_eps > T(0)) || chunk == 0 || max_paths == 0 || min_paths > max_paths)
+                {
+                    throw std::invalid_argument("mc run_until: bad arguments");
+                }
+                std::decay_t<Fn> fn(std::forward<Fn>(f));
+                return run_until_impl(rel_eps, min_paths, chunk, max_paths, abs_eps, z,
+                    [fn](auto& rng, auto&) mutable { return fn(rng); });
+            }
+
             // ---------------- model version ----------------
             template <class Model, class Payoff>
                 requires std::is_base_of_v<lib::math::mc_model<T>, Model>&&
@@ -164,6 +202,7 @@ namespace lib
             };
 
             template <class Path>
+                requires std::copy_constructible<std::decay_t<Path>>
             mcfp_result<T> run_impl(std::size_t paths, std::size_t chunk, std::uint64_t override_seed,
                 T z, Path&& path)
             {
@@ -177,9 +216,13 @@ namespace lib
                 std::atomic<std::size_t> next{ 0 };
                 const auto t0 = std::chrono::high_resolution_clock::now();
 
+                // One callable copy per worker (same contract as the Fn run() above).
+                // Model lambdas only hold references to read-only mdl/pay/cfg, so this
+                // changes ownership, not a single numeric result.
+                std::decay_t<Path> p(std::forward<Path>(path));
                 for (std::size_t i = 0; i < W; ++i)
                 {
-                    work_.submit([&]                  // ★2
+                    work_.submit([&, p]() mutable    // ★2
                         {
                             std::vector<T> scratch(2);
                             for (;;)
@@ -191,7 +234,7 @@ namespace lib
                                 lib::gen_xoshiro256pp<uint64_t> rng(base ^ lib::mix64(static_cast<uint64_t>(blk) + 1));
                                 for (std::size_t j = 0; j < len; ++j)
                                 {
-                                    T v = path(rng, scratch);
+                                    T v = p(rng, scratch);
                                     lib::check_isinf_or_isnan(v);
                                     partials[blk].incoming(v);
                                 }
@@ -210,7 +253,7 @@ namespace lib
                 std::size_t max_paths, T abs_eps, T z, Path&& path)
             {
                 const auto t0 = std::chrono::high_resolution_clock::now();
-                if(work_.pool_size() == 0){ throw std::runtime_error("mc: thread pool is stopped"); }
+                if (work_.pool_size() == 0) { throw std::runtime_error("mc: thread pool is stopped"); }
                 const std::uint64_t base = seed_.load();
 
                 std::size_t done = 0;
@@ -225,7 +268,11 @@ namespace lib
                     const std::uint64_t rseed = base ^ lib::mix64(static_cast<std::uint64_t>(round) + 1);
                     ++round;
 
-                    const std::size_t inner_chunk = std::max<std::size_t>(1, take / work_.pool_size());
+                    // FIX-7: take is already ONE logical round; do NOT re-split by W.
+                    // W then only decides (in run_impl) how many workers compete for
+                    // the single block -- nblk=1 means exactly one worker, so
+                    // run_until is serial across rounds but bit-identical for all W.
+                    const std::size_t inner_chunk = take;
                     const auto one = run_impl(take, inner_chunk, rseed, z, path);
 
                     const std::size_t nb = one.paths;
@@ -260,7 +307,7 @@ namespace lib
                         }
                     }
                 }
-                return finish(mean, m2, done, elapsed_ms_since(t0), z,converged);
+                return finish(mean, m2, done, elapsed_ms_since(t0), z, converged);
             }
 
             static acc merge(const std::vector<lib::math::welford<T>>& partials)
@@ -294,7 +341,7 @@ namespace lib
             {
                 const T var = (n > 1) ? m2 / static_cast<T>(n - 1) : T(0);
                 const T se = (n > 1) ? std::sqrt(var / static_cast<T>(n))
-                     : std::numeric_limits<T>::infinity();
+                    : std::numeric_limits<T>::infinity();
                 return { mean, se, mean - z * se, mean + z * se, n, ms, conv };
             }
 

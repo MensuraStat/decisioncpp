@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="en">
 <head>
@@ -12,13 +11,21 @@
       --bg: #ffffff; --fg: #111827; --muted: #6b7280;
       --card: #f8fafc; --border: #e5e7eb; --accent: #2563eb;
       --ink: #3b82f6;
-      --hero-drop: 18px;
+      --hero-drop: 28px;
+      --glass: rgba(255, 255, 255, .58);
+      --glass-edge: rgba(37, 99, 235, .26);
+      --glass-hover: rgba(255, 255, 255, .78);
+      --glass-primary: #2563eb;
     }
     @media (prefers-color-scheme: dark) {
       :root {
         --bg: #0b0f14; --fg: #e5e7eb; --muted: #94a3b8;
         --card: #111827; --border: #1f2937; --accent: #60a5fa;
         --ink: #4b9cff;
+        --glass: rgba(255, 255, 255, .035);
+        --glass-edge: rgba(96, 165, 250, .34);
+        --glass-hover: rgba(255, 255, 255, .07);
+        --glass-primary: #3b82f6;
       }
     }
     * { box-sizing: border-box; }
@@ -61,25 +68,39 @@
       margin: 0 0 8px; font-size: 0.82rem; letter-spacing: 0.14em;
       text-transform: uppercase; color: var(--accent); font-weight: 600;
     }
-    .lead { max-width: 680px; margin: 0 auto 16px; color: var(--muted); text-align: center; }
-    .meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 14px 0 18px; }
+    .lead { max-width: 680px; margin: 0 auto 18px; color: var(--muted); text-align: center; }
+    .meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 16px 0 22px; }
     .meta span {
       font-size: 0.78rem; padding: 4px 10px; border-radius: 999px;
       background: var(--card); border: 1px solid var(--border); color: var(--muted);
     }
-    .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 14px 0 0; }
+    .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin: 18px 0 0; }
     .btn {
-      display: inline-block; padding: 8px 14px; border-radius: 8px;
-      border: 1px solid var(--border); color: var(--fg); background: var(--card);
+      display: inline-block; padding: 9px 16px; border-radius: 10px;
+      border: 1px solid var(--glass-edge); color: var(--fg); background: var(--glass);
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
       font-size: 0.9rem; text-decoration: none;
       transition: border-color .15s ease, background-color .15s ease, transform .15s ease;
     }
-    .btn:hover { text-decoration: none; border-color: var(--accent); transform: translateY(-1px); }
-    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .btn.primary:hover { background: var(--accent); border-color: var(--accent); }
+    .btn:hover { text-decoration: none; border-color: var(--accent); background: var(--glass-hover); transform: translateY(-1px); }
+    .btn.primary { background: var(--glass-primary); border-color: var(--glass-primary); color: #fff; }
+    .btn.primary:hover { background: var(--glass-primary); border-color: var(--glass-primary); }
 
     /* ---- main visual ---- */
-    .chart { margin: 22px auto 0; width: 100%; color: var(--ink); }
+    .chart { position: relative; margin: 26px auto 0; width: 100%; color: var(--ink); }
+    .chart::before, .chart::after {
+      content: ""; position: absolute; top: 0; bottom: 26px; width: 1px;
+      background: var(--border); opacity: .85; pointer-events: none;
+    }
+    .chart::before { left: 0; }
+    .chart::after  { right: 0; }
+    .frame-corner {
+      position: absolute; width: 9px; height: 9px; pointer-events: none;
+      border-color: var(--accent); opacity: .55;
+    }
+    .frame-corner.tl { left: 0;  top: 0;  border-left: 1px solid; border-top: 1px solid; }
+    .frame-corner.tr { right: 0; top: 0;  border-right: 1px solid; border-top: 1px solid; }
     .chart svg { display: block; width: 100%; height: auto; }
     .chart .band { fill: currentColor; }
     .chart .grid { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 6; }
@@ -95,9 +116,50 @@
     .chart .xlab { fill: var(--muted); font-size: 13px; text-anchor: middle; }
     .chart .cover { fill: var(--muted); font-size: 11px; text-anchor: end; opacity: .85; }
     .chart .peak { fill: currentColor; font-size: 12px; text-anchor: middle; }
+    .chart .annot {
+      fill: var(--muted); font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      text-anchor: start; opacity: .78;
+    }
     .chart figcaption {
       margin: 4px 0 0; text-align: center;
       color: var(--muted); font-size: 0.74rem; letter-spacing: .02em;
+    }
+
+    .contract {
+      display: flex; flex-wrap: wrap; justify-content: center; align-items: center;
+      gap: 10px; margin: 26px auto 0; padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.72rem; letter-spacing: .08em; text-transform: uppercase;
+    }
+    .contract .label { color: var(--muted); opacity: .7; margin-right: 4px; }
+    .contract .tier { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+    .contract .tier.bitwise { color: var(--accent); border-color: var(--glass-edge); }
+
+    /* ---- motion: deterministic stagger + one slow pulse, no JS ---- */
+    @keyframes chip-in {
+      from { opacity: 0; transform: translateY(6px); }
+      to   { opacity: 1; transform: none; }
+    }
+    @keyframes tier-pulse {
+      0%, 100% { border-color: var(--glass-edge); }
+      50%      { border-color: var(--accent); }
+    }
+    .meta span, .contract .tier {
+      animation: chip-in .5s cubic-bezier(.2, .7, .3, 1) var(--d, 0s) both;
+    }
+    .meta span:nth-child(1)   { --d: 0s; }
+    .meta span:nth-child(2)   { --d: .06s; }
+    .meta span:nth-child(3)   { --d: .12s; }
+    .meta span:nth-child(4)   { --d: .18s; }
+    .meta span:nth-child(5)   { --d: .24s; }
+    .contract .tier:nth-child(2) { --d: .08s; }
+    .contract .tier:nth-child(3) { --d: .16s; }
+    .contract .tier:nth-child(4) { --d: .24s; }
+    .contract .tier.bitwise {
+      animation: chip-in .5s cubic-bezier(.2, .7, .3, 1) var(--d, 0s) both,
+                 tier-pulse 3.2s ease-in-out 1s infinite;
     }
 
     .site-footer {
@@ -111,16 +173,19 @@
     .site-footer .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.76rem; }
 
     @media (max-width: 700px) {
-      :root { --hero-drop: 10px; }
+      :root { --hero-drop: 16px; }
       main { padding: 26px 14px 16px; }
       h1 { font-size: 2rem; }
-      .chart { margin-top: 16px; }
-      .chart .cover, .chart .ylab { display: none; }
+      .actions { gap: 12px; }
+      .chart { margin-top: 18px; }
+      .chart .cover, .chart .ylab, .chart .annot { display: none; }
+      .contract { margin-top: 18px; gap: 7px; font-size: 0.66rem; }
       .site-footer { padding: 14px 14px 16px; }
     }
     @media (prefers-reduced-motion: reduce) {
       .btn { transition: none; }
       .btn:hover { transform: none; }
+      .meta span, .contract .tier, .contract .tier.bitwise { animation: none; }
     }
   </style>
 </head>
@@ -138,9 +203,9 @@
     <p class="eyebrow">Welcome</p>
     <h1>decisioncpp</h1>
     <p class="lead">
-      Repository guide for a header-only C++20 statistics library focused on
-      <strong>numerical stability</strong>, <strong>bit-for-bit reproducibility</strong>,
-      and <strong>zero build dependencies</strong>.
+      Focused on <strong>numerical stability</strong>,
+      <strong>bit-for-bit reproducibility</strong>, and
+      <strong>zero build dependencies</strong>.
     </p>
 
     <div class="meta">
@@ -160,6 +225,8 @@
   </section>
 
   <figure class="chart">
+    <span class="frame-corner tl" aria-hidden="true"></span>
+    <span class="frame-corner tr" aria-hidden="true"></span>
     <svg viewBox="0 0 1200 440" aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
@@ -197,12 +264,22 @@
       <text class="xlab" x="894.32" y="378">+2&#963;</text>
       <text class="xlab" x="1037.47" y="378">+3&#963;</text>
       <text class="peak" x="608.00" y="40">&#966;(0) = 1 / &radic;(2&#960;)</text>
+      <text class="annot" x="90" y="72">STANDARD NORMAL</text>
+      <text class="annot" x="90" y="88">&#956; = 0 &#183; &#963;&#178; = 1</text>
+      <text class="annot" x="90" y="104">support: x &#8712; &#8477;</text>
       <text class="cover" x="751.16" y="72">&#177;1&#963; &#183; 68.27%</text>
       <text class="cover" x="894.32" y="88">&#177;2&#963; &#183; 95.45%</text>
       <text class="cover" x="1037.47" y="104">&#177;3&#963; &#183; 99.73%</text>
     </svg>
     <figcaption>&#966;(x) = exp(&#8722;x&#178;/2) / &radic;(2&#960;) &#183; N(0, 1), schematic &#8212; not a library API output</figcaption>
   </figure>
+
+  <div class="contract" aria-label="Determinism contract tiers">
+    <span class="label">contract tiers</span>
+    <span class="tier bitwise">bitwise</span>
+    <span class="tier">tolerance</span>
+    <span class="tier">unspecified</span>
+  </div>
 </main>
 
 <footer class="site-footer">
@@ -215,3 +292,4 @@
 </footer>
 </body>
 </html>
+

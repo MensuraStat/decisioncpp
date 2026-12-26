@@ -1,6 +1,6 @@
 # **decisioncpp**
 
-**[English](https://github.com/MensuraStat/decisioncpp/blob/master/README.md)| 中文**
+[English](https://github.com/MensuraStat/decisioncpp/blob/master/README.md) | 中文
 
 纯头文件 C++20 统计库，专注**数值稳定性**、**位级一致**与**零构建依赖**。
 

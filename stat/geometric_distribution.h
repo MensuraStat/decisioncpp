@@ -1,0 +1,88 @@
+#pragma once
+
+#include <cmath>
+#include <cstddef>
+#include <limits>
+#include <stdexcept>
+#include <vector>
+#include <cstdint>
+#include "tools.h"
+#include "xoshiro256pp.h"
+#include "welford.h"
+
+/// Reference distribution
+/// Reference distribution implementation
+
+namespace lib
+{
+	namespace math
+	{
+		template <lib::is_float_point T = double>
+		class geometric_distribution
+		{
+			T p_;
+			T lp_;
+			T lq_;
+		public:
+			geometric_distribution(T p) : p_(p), lp_(std::log(p)), lq_(std::log1p(-p))
+			{
+				if (!(p > T(0)) || !(p < T(1)) || !std::isfinite(p))
+				{
+					throw std::invalid_argument("need finite p in (0,1)");
+				}
+			}
+			T p() const noexcept { return p_; }
+			T mean() const noexcept { return ( T(1) - p_) / p_; }
+			T var()  const noexcept { return (T(1) - p_) / ( p_ * p_ ); }
+
+			T log_pdf(size_t k) const { return lp_ + static_cast<T>(k) * lq_; }
+			T pdf(size_t k) const { return std::exp(log_pdf(k)); }
+			T log_sf(size_t k) const { return (static_cast<T>(k) + T(1)) * lq_; }
+			T log_cdf(size_t k) const { return std::log(-std::expm1(log_sf(k))); }
+			T cdf(size_t k) const { return std::exp(log_cdf(k)); }
+
+			size_t quantile(T u) const
+			{
+				if (!(u >= T(0)) || !(u < T(1)) || std::isnan(u))
+				{
+					throw std::invalid_argument("u must be in [0,1)");
+				}
+				size_t k = 0;
+				while (cdf(k) < u) { ++k; }
+				return k;
+			}
+			T log_likelihood(const std::vector<std::size_t>& k) const 
+			{
+				T s = T(0);
+				for (auto v : k) { s += log_pdf(v); }
+				lib::check_isinf_or_isnan(s); 
+				return s;
+			}
+			T score(const std::vector<std::size_t>& k) const 
+			{ 
+				T s = T(0);
+				for (auto v : k) { s += T(v); }
+				return T(k.size()) / p_ - s / (T(1) - p_);
+			}
+			T aic(const std::vector<std::size_t>& k) const { return T(2) - T(2) * log_likelihood(k); }
+			T bic(const std::vector<std::size_t>& k) const 
+			{
+				if (k.empty()) { throw std::invalid_argument("bic: empty"); }
+				return std::log(T(k.size())) - T(2) * log_likelihood(k);
+			}
+
+			template <lib::is_unsigned SeedT = std::uint64_t>
+			std::size_t sample(lib::gen_xoshiro256pp<SeedT>& rng) const 
+			{
+				return quantile(static_cast<T>(rng.uniform01())); 
+			}
+			static geometric_distribution fit(const std::vector<std::size_t>& k)
+			{
+				if (k.empty()) throw std::invalid_argument("fit: empty");
+				lib::math::welford<T> w;
+				for (auto v : k) { w.incoming(T(v)); }
+				return geometric_distribution(T(1) / (T(1) + w.mean_result()));
+			}
+		};
+	}
+}

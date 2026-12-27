@@ -69,3 +69,7 @@
 #include "bayesian.h"
 #include "mcmc_par.h"
 #include "bayesian_par.h"
+/* exponential distribution */
+#include "exponential_distribution.h"
+/* geometric distribution.h */
+#include "geometric_distribution.h"

@@ -23,11 +23,9 @@ int main()
         CHECK(static_cast<bool>(c1) && !static_cast<bool>(CB{}));
     }
     auto fit = [&](size_t W){
-        lib::thread_runner runner(W, 1024); runner.start();
-        lib::threadpool::bootstrap<T> bs(&runner, 64);
+        lib::threadpool::bootstrap<T> bs(W, 64);
         auto out = bs.fit(x, 128, stat, 777);
         CHECK(tst::bitsame(out.get_all(), bs.get_all()));   // fit consumes ITS OWN batch
-        runner.kill();
         return out.get_all();
     };
     std::vector<T> base;
@@ -37,8 +35,7 @@ int main()
         if (W == 1) base = v; else BIT_SAME(base, v, "W-independent bit-for-bit");
     }
     // full surface on one runner
-    lib::thread_runner runner(4, 1024); runner.start();
-    lib::threadpool::bootstrap<T> bs(&runner, 64);
+    lib::threadpool::bootstrap<T> bs(4, 64);
     bs.incoming(x, 64, stat, 777);
     CHECK(bs.get_all().size() == 64 && bs.get_all_ref().size() == 64);
     auto as = bs.get_all_as<std::vector<float>>();
@@ -66,12 +63,9 @@ int main()
     bs.release();
     CHECK(bs.get_all().empty());
     THROWS(bs.get_all_process());
-    runner.kill();
     // null runner / empty data / zero range
     THROWS((lib::threadpool::bootstrap<T>(nullptr)));
-    lib::thread_runner r2(2); r2.start();
-    lib::threadpool::bootstrap<T> bs2(&r2, 8);
+    lib::threadpool::bootstrap<T> bs2(2, 8);
     THROWS(bs2.fit(std::vector<T>{}, 4, stat, 1));
-    r2.kill();
     return tst::done("bootstrap_par.h");
 }

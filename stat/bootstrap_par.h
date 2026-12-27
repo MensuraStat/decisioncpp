@@ -10,14 +10,29 @@
 #include <stdexcept>
 #include <algorithm>
 #include <cstddef>
+#include <thread>
 #include "bootstrap.h"
 #include "bootstrap_model.h"
 #include "tools.h"
 #include "thread_runner.h"
 
 /// @note** Contract (golden / CI judgment, not relying on caller to remember)
-///  1) Pool: Only borrows external lib::thread_runner*; never new / start / kill.
-///     One pool, one batch managed by the caller; runner lifecycle belongs to the caller.
+///  1) Pool: Owns a std::shared_ptr<lib::thread_runner>. Default construction
+///     makes and starts its own pool -- aligned IN BEHAVIOUR with the other
+///     _par headers (owned value member + work.start() + dtor kill()), but this
+///     is the ONLY _par header holding the pool by shared_ptr, so several
+///     executors can share one pool and its W workers.
+///     Lifecycle belongs to the refcount: thread_runner::~thread_runner() calls
+///     the idempotent kill() when the last owner goes away, so callers need not
+///     and MUST NOT kill() a shared pool early. This is a caller-owned convention,
+///     not enforced by the library: kill() on a live shared_ptr still works.
+///     n == 0 -> 1 worker (same guard as the other _par ctors), NOT a null pool;
+///     the old bootstrap(lib::thread_runner*) ctor is gone, a raw pointer no
+///     longer compiles. One pool, one batch.
+///     Sharing does NOT relax the serialization requirement (see @warning):
+///     two executors on one pool still MUST run sequentially; concurrent
+///     batches on one pool throw logic_error("concurrent batch ownership")
+///     from thread_runner, and which batch wins is unspecified.
 ///  2) Serialization point: batch_mtx_ encloses the entire batch (submit W items +
 ///     wait_all + publish); two run_pipeline-based operations cannot overlap. It is
 ///     released before run_pipeline returns, so get_all* / get_all_ref readers are
@@ -55,7 +70,10 @@
 ///   get_all()/get_all_as()/get_all_process() copies and serialize those reads too.
 ///   fit_with()/fit_with_process() hold batch_mtx_ across submit -> wait_all ->
 ///   publish and are batch-self-consistent by construction; they are NOT a
-///   concurrency-safe substitute for caller serialization.
+///   concurrency-safe substitute for caller serialization. A shared pool does
+///   not change any of the above: batch_mtx_ is per-executor, so two executors
+///   sharing one runner must still be serialized by the caller; thread_runner
+///   rejects a second owner instead of corrupting the first batch.
 
 
 namespace lib
@@ -101,6 +119,7 @@ namespace lib
                 requires (!std::same_as<std::remove_cvref_t<F>, stat_callback>)
             stat_callback(F&& fn)
                 : h_(std::make_unique<holder<std::decay_t<F>>>(std::forward<F>(fn))) {}
+
             stat_callback(stat_callback&&) noexcept = default;
             stat_callback& operator=(stat_callback&&) noexcept = default;
             stat_callback(const stat_callback& o) : h_(o.h_ ? o.h_->clone() : nullptr) {}
@@ -118,7 +137,7 @@ namespace lib
         {
             static constexpr size_t Default_chunk = 20000;
 
-            lib::thread_runner* runner_{ nullptr };
+            std::shared_ptr<lib::thread_runner> runner_;
             size_t CHUNK = Default_chunk;
             std::mutex         batch_mtx_;
             mutable std::mutex publish_mtx_;
@@ -191,8 +210,17 @@ namespace lib
             }
 
         public:
-            explicit bootstrap(lib::thread_runner* r, size_t max_ = Default_chunk)
-                : runner_(r), CHUNK(max_ == 0 ? Default_chunk : max_)
+            explicit bootstrap(std::size_t n = std::thread::hardware_concurrency(),
+                std::size_t max_ = Default_chunk)
+                : runner_(std::make_shared<lib::thread_runner>(n == 0 ? 1 : n)),
+                CHUNK(max_ == 0 ? Default_chunk : max_)
+            {
+                runner_->start();
+            }
+
+            explicit bootstrap(std::shared_ptr<lib::thread_runner> r,
+                std::size_t max_ = Default_chunk)
+                : runner_(std::move(r)), CHUNK(max_ == 0 ? Default_chunk : max_)
             {
                 if (!runner_) { throw std::invalid_argument("bootstrap runner is null"); }
             }

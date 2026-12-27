@@ -90,7 +90,7 @@ assistance in drafting part of the implementation. AI output is never copied
 in directly: any AI-drafted code that enters the repository goes through one
 of the two documented paths — dual-model consensus, author review of every
 suggestion, GCC compile-and-run, then an independent MSVC cross-check, with
-the verified output attached at the end of each file. See the
+the verified. See the
 [project announcement](https://github.com/MensuraStat/decisioncpp/blob/master/project-announcement.txt)
 for the full disclosure.
 

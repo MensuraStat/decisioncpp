@@ -18,16 +18,14 @@ Regarding AI usage :
    (a) code under test/ was generated with the hy4 model and the deepseek model,
        reviewed multiple times by both models and the author, compiled and run
        under GCC, then independently compiled and cross-checked under MSVC by
-       the author, with the verified output attached as a comment at the end
-       of each file.
+       the author.
 
    (b) part of the mathematical implementations under stat/ was drafted with
        AI assistance, then jointly reviewed by the hy4 model and the deepseek
        model until both models reached consensus, with the author reviewing
        every suggestion in between; compiled and run in the hy4 GCC sandbox,
        then independently compiled and cross-checked under MSVC locally by the
-       author, with the verified output attached as a comment at the end of
-       each file.
+       author.
 
  You are very welcome to join us in building this project.
                                                                     ------ from mensurastat

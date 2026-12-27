@@ -1,5 +1,7 @@
 # decisioncpp 逐文件测试（per-file tests）
 
+[English](https://github.com/MensuraStat/decisioncpp/blob/master/test/per_file/English.md) | 中文
+
 25 个头文件，25 个独立 `*_test.cpp`。**每个测试只包含它要验证的那一个 `stat/*.h`**
 （外加不依赖任何库代码的 `test_util.h`），一个测试一个进程、一次独立编译 —— 所以
 「逐头自包含」不是靠静态扫描声明的，而是每个 TU 真编出来的。

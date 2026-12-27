@@ -1,5 +1,7 @@
 # decisioncpp 性能对比测试
 
+[English](https://github.com/MensuraStat/decisioncpp/blob/master/test/per_comparison_test_2026_12_27/perf/README.md) | 中文
+
 七个基准程序，只回答**一个**问题：固定工作量、固定 seed 下，worker 数 `W` 增长时墙钟怎么变——**以及结果是否仍然逐位一致**。
 
 ## 唯一要紧的一条规矩

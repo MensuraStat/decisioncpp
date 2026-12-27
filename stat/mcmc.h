@@ -168,7 +168,7 @@ namespace lib
         template <lib::is_float_point T = double>
         T mean(std::span<const T> s)
         {
-            if (s.empty()) { return T(0); }
+            if (s.empty()) { return std::numeric_limits<T>::quiet_NaN(); }
             T acc = T(0);
             for (T v : s) acc += v;
             return acc / static_cast<T>(s.size());
@@ -178,7 +178,7 @@ namespace lib
         T variance(std::span<const T> s)
         {
             const size_t n = s.size();
-            if (n < 2) { return T(0); }
+            if (n < 2) { return std::numeric_limits<T>::quiet_NaN(); }
             T m = mean(s), acc = T(0);
             for (T v : s) { acc += (v - m) * (v - m); }
             return acc / static_cast<T>(n - 1);
@@ -220,12 +220,13 @@ namespace lib
             if (v <= T(0)) return T(0);
 
             T rho_sum = T(1);
-            for (size_t lag = 1; lag < n; ++lag)
+            for (size_t lag = 1; lag + 1 < n; lag += 2)
             {
-                const T rho_t = autocov(s, lag) / v;
-                const T rho_t1 = (lag + 1 < n) ? autocov(s, lag + 1) / v : T(0);
-                if (rho_t + rho_t1 <= T(0)) break;
-                rho_sum += T(2) * rho_t;
+                const T rho_odd = autocov(s, lag) / v;
+                const T rho_even = autocov(s, lag + 1) / v;
+                const T pair = rho_odd + rho_even;
+                if (pair <= T(0)) break;
+                rho_sum += T(2) * pair;                  // tau = 1 + 2*sum(pairs)
             }
             const T e = static_cast<T>(n) / rho_sum;
             return e < T(0) ? T(0) : e;

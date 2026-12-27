@@ -3,7 +3,7 @@
 // montecarlofp.h -- Monte Carlo engine (serial)
 //   Holds the RNG, manages batches, handles Welford / M2 merging; knows nothing about any specific model.
 //   The old Fn trio is untouched. Model overloads call montecarlofp_model.h's free eval_path (5-arg),
-//   and the model run_until is now a real adaptive loop (FIX-4), no longer a fixed-size shim./
+//    and the model run_until is a real adaptive loop.
 
 #include <cstdint>
 #include <chrono>
@@ -213,8 +213,7 @@ namespace lib
                 }
                 return run(batches * per_batch, mdl, pay, cfg);
             }
-
-            // FIX-4: real adaptive loop, same Chan accumulation as the Fn version
+            /// Real adaptive loop, same Chan accumulation as the Fn version
             template <class Model, class Payoff>
                 requires std::is_base_of_v<mc_model<T>, Model>&&
             std::is_base_of_v<mc_payoff<T>, Payoff>

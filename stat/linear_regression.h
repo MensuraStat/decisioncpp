@@ -21,7 +21,7 @@
 ///     - score() returns d(ell_concentrated)/dBETA = X' diag(w)(y-XB)/sigma2
 ///       (each weight applied ONCE), ridge subtracts 2*lambda*beta (free intercept).
 ///     - AIC/BIC count parameters as p + 1 (BETA plus sigma2).
-///     - seed = 0 means "do not reseed" (library-wide convention).
+///     - seed = 0 means "fresh lib::seed() stream" (library-wide convention).
 
 #include <vector>
 #include <cmath>
@@ -80,8 +80,8 @@ namespace lib
                 if (n < p) throw std::invalid_argument("qr_ls: underdetermined (n < p)");
 
                 std::vector<std::vector<T>> Q(p, std::vector<T>(n, T{}));
-                std::vector<std::vector<T>> R(p, std::vector<T>(p, T{}));   // ★1 上三角矩阵独立存
-                std::vector<T> rd(p, T{}), qt_y(p, T{});                    // rd 只留对角范数
+                std::vector<std::vector<T>> R(p, std::vector<T>(p, T{})); // R stored explicitly as an upper - triangular matrix
+                std::vector<T> rd(p, T{}), qt_y(p, T{});
                 const T tiny = std::numeric_limits<T>::epsilon() * T(n) * T(4);
 
                 for (size_t k = 0; k < p; ++k)
@@ -93,7 +93,7 @@ namespace lib
                         {
                             T r = T(0);
                             for (size_t row = 0; row < n; ++row) r += Q[i][row] * Q[k][row];
-                            R[i][k] += r;                                   // ★2 两趟重正交都累加
+                            R[i][k] += r;    // both reorthogonalisation passes accumulate
                             for (size_t row = 0; row < n; ++row) Q[k][row] -= r * Q[i][row];
                         }
                     }

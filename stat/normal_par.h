@@ -180,7 +180,7 @@ namespace lib
 					if (n == 0) throw std::invalid_argument("normal result: score needs >=1 sample");
 					const T v = stddev_ * stddev_;
 					T s1 = 0, s2 = 0;
-					for (T v : s_) { const T d = v - mean_; s1 += d; s2 += d * d; }
+					for (T x : s_) { const T d = x - mean_; s1 += d; s2 += d * d; }
 					d_mu = s1 / v;
 					d_sigma = s2 / (v * stddev_) - n / stddev_;
 				}

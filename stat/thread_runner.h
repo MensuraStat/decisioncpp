@@ -1,6 +1,7 @@
 #pragma once
 
 #include <thread>
+#include <algorithm>
 #include <mutex>
 #include <functional>
 #include <atomic>
@@ -32,7 +33,7 @@
 ///   abandoned (abandon()) and marked settled; pending errors are cleared,
 ///   so a following wait_all() returns without rethrowing.
 ///
-/// @note PATCHED:
+///  @note Invariants:
 ///   [1] kill()/dtor now request_stop() on workers before join(), so tasks
 ///       that honor the stop_token can exit instead of blocking forever.
 ///   [2] kill()/dtor clean this thread's leftover thread_local batch stack
@@ -41,6 +42,9 @@
 ///   [3] enqueue() is exception-safe: the task is pushed BEFORE seq/batch
 ///       state is committed, so a throw (e.g. bad_alloc) cannot leave a
 ///       pending seq that wait_all() would wait on forever.
+///   [4] kill() on another thread registers the batch owner, so the owner's
+///       next enqueue()/wait_all() drains its stale thread_local entries;
+///       cross-thread kill no longer poisons later runners on that thread.
 
 namespace lib
 {
@@ -58,8 +62,7 @@ namespace lib
             std::size_t seq{ 0 };
 
             explicit movable_task(std::function<void(std::stop_token)> f)
-                : fn(std::move(f)), slot(std::make_shared<task_slot>()) {
-            }
+                : fn(std::move(f)), slot(std::make_shared<task_slot>()) {}
 
             movable_task(movable_task&&) noexcept = default;
             movable_task& operator=(movable_task&&) noexcept = default;
@@ -119,7 +122,7 @@ namespace lib
         std::map<std::size_t, bool> settled_;
         std::map<std::size_t, std::exception_ptr> pending_errors_;
 
-        // [2] drop this thread's leftover batch state owned by `this`
+        // drop this thread's leftover batch state owned by `this`
         void cleanup_caller_stack() noexcept
         {
             auto& cs = caller_state();
@@ -127,6 +130,46 @@ namespace lib
             while (!cs.stack.empty() && cs.stack.back().runner == this)
             {
                 cs.stack.pop_back();
+            }
+        }
+
+        //  kill() may be called from a DIFFERENT thread than the batch owner:
+        //     cleanup_caller_stack() above only reaches the CALLING thread's
+        //     thread_local state. Remember the owner so its next enqueue()/wait_all()
+        //     drains the stale entries itself. Pointer values are compared, never
+        //     dereferenced, so an already-destroyed runner is harmless here.
+        inline static std::mutex cleanup_mtx_;
+        inline static std::map<std::thread::id,
+            std::vector<const thread_runner*>> cleanup_registry_;
+
+        void note_cleanup_for_owner() noexcept   // called under mtx_
+        {
+            const auto id = batch_owner_;
+            if (id == std::thread::id{} || id == std::this_thread::get_id()) { return; }
+            try
+            {
+                std::lock_guard<std::mutex> g(cleanup_mtx_);
+                cleanup_registry_[id].push_back(this);
+            }
+            catch (...) { /* best effort: fall back to the old behavior */ }
+        }
+
+        void drain_pending_cleanup() noexcept
+        {
+            std::vector<const thread_runner*> dead;
+            {
+                std::lock_guard<std::mutex> g(cleanup_mtx_);
+                auto it = cleanup_registry_.find(std::this_thread::get_id());
+                if (it == cleanup_registry_.end()) { return; }
+                dead.swap(it->second);
+                cleanup_registry_.erase(it);
+            }
+            auto& cs = caller_state();
+            for (const auto* r : dead)
+            {
+                if (cs.active == r) { cs.active = nullptr; }
+                cs.stack.erase(std::remove_if(cs.stack.begin(), cs.stack.end(),
+                    [r](const batch_range& b) { return b.runner == r; }), cs.stack.end());
             }
         }
 
@@ -175,7 +218,8 @@ namespace lib
                                 task.run(st);
                                 close_out(task);
                             }
-                        });
+                        }
+                    );
                 }
             }
             catch (...)
@@ -218,6 +262,7 @@ namespace lib
 
         void wait_all()
         {
+            drain_pending_cleanup(); 
             auto& cs = caller_state();
             if (cs.stack.empty()) { return; }
             if (cs.stack.back().runner != this)
@@ -297,17 +342,16 @@ namespace lib
                         close_out_locked(t, seq);
                     }
                     pending_errors_.clear();
+                    note_cleanup_for_owner(); 
                     batch_owner_ = std::thread::id{};
                     victims.swap(work);
                     count_thread = 0;
                 }
             }
             cv.notify_all();
-            // [1] ask cooperative tasks to stop before joining
             for (auto& t : victims) { t.request_stop(); }
             cv.notify_all();
             for (auto& t : victims) { if (t.joinable()) { t.join(); } }
-            // [2] don't leave dangling batch entries owned by `this`
             cleanup_caller_stack();
         }
 
@@ -327,7 +371,8 @@ namespace lib
         {
             std::size_t n = 0;
             for (auto it = settled_.lower_bound(first);
-                it != settled_.end() && it->first <= last; ++it) {
+                it != settled_.end() && it->first <= last; ++it) 
+            {
                 ++n;
             }
             return n;
@@ -366,6 +411,7 @@ namespace lib
                 throw std::overflow_error("thread_runner queue full");
             }
 
+            drain_pending_cleanup();
             auto& cs = caller_state();
             if (!cs.stack.empty() && cs.stack.back().runner != this)
             {
@@ -377,7 +423,7 @@ namespace lib
                 throw std::logic_error("thread_runner: concurrent batch ownership");
             }
 
-            // [3] every possibly-throwing allocation happens BEFORE any commit
+            // every possibly-throwing allocation happens BEFORE any commit
             const bool new_batch = (cs.stack.empty() || cs.stack.back().last == 0);
             if (new_batch) { cs.stack.reserve(cs.stack.size() + 1); }
             const std::size_t seq = next_seq_ + 1;   // provisional, not visible yet

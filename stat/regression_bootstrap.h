@@ -14,7 +14,7 @@ namespace lib
     {
         // =====================================================================
         // regression_bootstrap<T> -- row bootstrap, one QR per replicate.
-        //   raw seed (0 = no reseed), mulhi64 indexing (unbiased, no rejection),
+        //   raw seed (0 = fresh lib::seed() stream), mulhi64 indexing (unbiased, no rejection),
         //   all non-finite / rank-deficient replicates counted in coeff_result::failed./
         // =====================================================================
         template <lib::is_float_point T = double>
@@ -63,9 +63,9 @@ namespace lib
                 for (size_t j = 0; j < p; ++j) pool[j].reserve(B);
 
                 lib::gen_xoshiro256pp<uint64_t> rng;
-                if (seed != 0) rng.reseed(seed);
+                rng.reseed(seed != 0 ? seed : lib::seed());
+
                 std::vector<size_t> idx(n);
-                //**patch
                 matrix<T> Xb(n, p);
                 std::vector<T> yb(n), wb;
                 if (!w.empty()) wb.resize(n);

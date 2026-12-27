@@ -7,11 +7,11 @@
 //     - submit() auto-registers the batch on the CALLING thread (thread_local seq range)
 //     - one submit batch pairs with one wait_all() on the SAME thread
 //     - wait_all() rethrows the first task exception (no manual error flags needed)
-//   FIX-1: merge() returns (n, mean, m2), not just mean.
-//   FIX-2: no begin_batch/wait_all(bid) -- those APIs do not exist; use submit+wait_all.
-//   FIX-5: run_until rotates round seed and reports real elapsed time.
-//   FIX-6: one welford slot per logical block => deterministic reduction order.
-//   FIX-7: run_until's inner chunking depends on LOGICAL ROUNDS only, NEVER on
+//   - merge() returns (n, mean, m2), not just mean.
+//   - submit + wait_all are the only batch primitives (no begin_batch / wait_all(bid)).
+//   - run_until rotates the round seed and reports real elapsed time.
+//   - one welford slot per logical block => deterministic reduction order.
+//   - run_until's inner chunking depends on LOGICAL ROUNDS only, NEVER on
 //     pool_size(). Otherwise W changes nblk and block seeds, breaking the
 //     "worker count does not affect results" contract. W=1 baseline is kept:
 //     one logical block per round, block_seed = rseed ^ mix64(1).
@@ -222,7 +222,7 @@ namespace lib
                 std::decay_t<Path> p(std::forward<Path>(path));
                 for (std::size_t i = 0; i < W; ++i)
                 {
-                    work_.submit([&, p]() mutable    // ★2
+                    work_.submit([&, p]() mutable
                         {
                             std::vector<T> scratch(2);
                             for (;;)
@@ -268,7 +268,7 @@ namespace lib
                     const std::uint64_t rseed = base ^ lib::mix64(static_cast<std::uint64_t>(round) + 1);
                     ++round;
 
-                    // FIX-7: take is already ONE logical round; do NOT re-split by W.
+                    // take is already ONE logical round; do NOT re-split by W.
                     // W then only decides (in run_impl) how many workers compete for
                     // the single block -- nblk=1 means exactly one worker, so
                     // run_until is serial across rounds but bit-identical for all W.

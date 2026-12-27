@@ -10,6 +10,7 @@
 
 /// This header file depends on mcmc_par.h
 /// For more information, please refer to mcmc_par.h
+
 namespace lib
 {
 	namespace threadpool
@@ -57,9 +58,43 @@ namespace lib
 			T accept_rate(size_t j) const { return run_mcmc.accept_rate(j); }
 			T mean_mc() const { return run_mcmc.mean_mc(); }
 			T mcse()    const { return run_mcmc.mcse(); }
+			T mcse_lambda() const { return run_mcmc.mcse(); }   // alias matching bayesian.h field
 			size_t n_chains() const noexcept { return run_mcmc.n_chains(); }
 			size_t n_rows()   const noexcept { return run_mcmc.n_rows(); }
 			std::vector<T> axis(size_t d) const { return run_mcmc.axis(d); }
+
+			// Mirror of lib::math::bayesian<T>::posterior_summary, so serial and
+			// parallel summaries can be placed side by side with the same field names.
+			// mcse_lambda is the lambda-space quantity (== mcse()); mcse_theta is NOT
+			// defined here because the parallel side has no theta-space ESS report.
+			struct posterior_summary
+			{
+				std::vector<T> theta;
+				T mean_closed{}, sd_closed{}, mean_mc{};
+				T ess_total{}, mcse_lambda{}, rhat{}, accept_rate{};
+				std::size_t n_rows{};
+			};
+			posterior_summary summarize() const
+			{
+				posterior_summary s{};
+				s.theta = run_mcmc.axis(0);
+				s.mean_closed = mean();
+				s.sd_closed = sd();
+				s.mean_mc = run_mcmc.mean_mc();
+				s.mcse_lambda = run_mcmc.mcse();
+				s.rhat = run_mcmc.rhat();
+				T e = T(0), ar = T(0);
+				for (std::size_t j = 0; j < run_mcmc.n_chains(); ++j)
+				{
+					e += run_mcmc.ess(j);
+					ar += run_mcmc.accept_rate(j);
+				}
+				s.ess_total = e;
+				s.accept_rate = run_mcmc.n_chains()
+					? ar / static_cast<T>(run_mcmc.n_chains()) : T(0);
+				s.n_rows = run_mcmc.n_rows();
+				return s;
+			}
 			~bayesian() = default;
 
 			bayesian(const bayesian&) = delete;

@@ -21,10 +21,10 @@
 ///   claimed by atomic fetch_add, theta_[j] / accept_rate_[j] written by address.
 ///   W only decides WHICH worker claims a chain, never a chain's seed or contents.
 ///   => same (base_seed, m, cfg) reproduces the ONE set of diagnostics bit-for-bit
-///      for EVERY pool size W. No chunk, no second block semantics, no W in any
-///      computation path (the lesson of montecarlofp_par FIX-7).
-///   cfg.seed is IGNORED (set to 0 here); base_seed must be explicit and non-zero,
-///   otherwise mcmc's ctor would fall back to lib::seed() (clock + thread id + stack).
+///      for EVERY pool size W. No chunk, no second block semantics, no W in any computation path
+///   cfg.seed is IGNORED (set to 0 here); base_seed == 0 draws a fresh lib::seed()
+///   stream (clock + thread id + stack). Pass an explicit non-zero base_seed for
+///   reproducibility -- the library-wide 0 = random-stream convention applies here too.
 ///   run_chains / run_chains_from fill internal slots and return void: no result
 ///   struct, no mcmc_result<T>, no per-chain array is ever delivered. mcmc_result<T>
 ///   is consumed in-place inside the worker (axis(0) + accept_rate only).
@@ -70,17 +70,13 @@ namespace lib
 				: work(W == 0 ? 1 : W)
 				, cfg_(cfg)
 				, m_(m), W_(W == 0 ? 1 : W)
-				, base_seed_(base_seed)
+				, base_seed_(base_seed != 0 ? base_seed : lib::seed())
 				, theta_(m), ess_(m, T(0)), accept_rate_(m, T(0))
 				, rhat_(T(0)), mean_mc_(inf()), mcse_(inf())
 			{
 				if (m_ < 2)
 				{
 					throw std::invalid_argument("mcmc_par: m must be >= 2 (rhat needs >= 2 chains)");
-				}
-				if (base_seed_ == 0)
-				{
-					throw std::invalid_argument("mcmc_par: base_seed must be explicit and non-zero");
 				}
 				cfg_.seed = 0;                    // ignored on purpose
 				work.start();

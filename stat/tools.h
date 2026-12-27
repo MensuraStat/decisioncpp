@@ -14,7 +14,7 @@ namespace lib
 {
 	//=====================================
 	template <typename T>
-	/*Must be a number(必须为数字)*/
+	/*Must be a number*/
 	concept is_number = std::is_integral_v<std::remove_cv_t<T>> ||
 		std::is_floating_point_v<std::remove_cv_t<T>>;
 	template <typename T>

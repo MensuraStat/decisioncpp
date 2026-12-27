@@ -13,7 +13,7 @@
 #include "tools.h"
 #include "welford.h"
 
-/// @note***
+/// @note
 ///   Resampling channels (the two incoming() overloads are disjoint):
 ///     (a) Nonparametric — incoming(IN, range, fn) with is_resampleable<IN>:
 ///         F̂ₙ, X* ~ i.i.d. F̂ₙ, drawn with pick_dist(0, n-1) (Lemire rejection, unbiased).
@@ -37,7 +37,7 @@
 ///   Statistic θ̂* = s(X*)
 ///   Quantile: R-7 / type-7, idx = p*(n-1) linear interpolation
 ///   Interval: percentile / basic (bca is a shift approximation, not Efron BCa, no z₀/a)
-///   seed: seed = 0 means "do not reseed"; _par derives each block from
+///   seed: seed = 0 means "fresh lib::seed() stream" (library-wide convention); _par derives each block from
 ///         base ^ mix64(blk+1) (block number, not a global-round discard), so
 ///         bitwise identity with the serial stream needs one block plus the
 ///         correspondingly derived seed.
@@ -56,10 +56,10 @@ namespace lib
                 : max_storage(max_)
             {
                 storage.reserve(max_storage);
-                if (seed_ != 0) { pick_dist.reseed(seed_); }
+                pick_dist.reseed(seed_ != 0 ? seed_ : lib::seed());
             }
 
-            void rng_reseed(uint64_t s) { pick_dist.reseed(s); }
+            void rng_reseed(uint64_t s) { pick_dist.reseed(s != 0 ? s : lib::seed()); }
             uint64_t rng_state() const { return pick_dist.state(); }
             void rng_discard(uint64_t n) { pick_dist.discard(n); }
             lib::gen_xoshiro256pp<uint64_t>& rng_engine() { return pick_dist.rng_engine(); }
@@ -306,8 +306,6 @@ namespace lib
             using get_all_process = get_all_process_impl<>;
 
             get_all_process process() const { return get_all_process(*this); }
-            //************************************************************
-
         private:
             lib::ran_xoshiro256pp<uint64_t> pick_dist;
 

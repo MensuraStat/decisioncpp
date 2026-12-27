@@ -4,6 +4,7 @@
 #include <cmath>
 #include <vector>
 #include <span>
+#include <utility>
 #include <stdexcept>
 #include <limits>
 #include "tools.h"
@@ -22,34 +23,69 @@
 ///        Added density family (SIX functions), all full / normalised:
 ///          log_pdf = (a-1)ln(lambda) - b*lambda + a*ln(b) - lgamma(a)
 ///          pdf = exp(log_pdf); log_cdf = log P(a, b*lambda); cdf = exp(log_cdf)
-///          log_sf = log Q(a, b*lambda); quantile = inverse of P, EXACT equal-tail.
+///          log_sf = log Q(a, b*lambda); quantile = inverse of P,
+///            numerically exact to bisection tolerance (NOT algebraically exact).
 ///        log_pdf - log_pi == a*ln(b) - lgamma(a) (exact identity, golden-checkable).
 ///          NEVER use log_pi for pdf/cdf/quantile; the constant is only omitted there
 ///          because mcmc::run cancels it inside log_alpha.
 ///        log_cdf/log_sf: regularized incomplete gamma P(a,x) / Q(a,x), x = b*lambda.
-///          series for x < a+1, Lentz continued fraction for x >= a+1,
-///          max_iter = 1000, eps = 4*numeric_limits<T>::epsilon().
 ///          <cmath> has lgamma/tgamma but NO gammainc -> implemented privately here.
-///          log_sf goes through Q directly, never 1-P cancellation (same habit as erfc).
+///          gamma_pq(a,x) returns (P,Q) from ONE of THREE paths, in this order:
+///            (1) a >= 1000 && |x-a| <= 4*sqrt(a) -> Temme eta transform + fixed
+///                48-point Gauss-Legendre quadrature (see below). Q is computed
+///                DIRECTLY from the complementary integral, NEVER as 1 - P.
+///                Cost is O(1) in a; no front cancellation, no O(sqrt(a)) series.
+///                NOTE this path may cover x >= a+1 (near the central region).
+///            (2) x < a+1 -> positive-term series for P, then Q = 1 - P.
+///                P is far from 1 here only for small a; for the FAR LEFT TAIL of
+///                large a the front (-x + a*log(x) - lgamma(a)) still suffers O(a)
+///                cancellation, so log_cdf there is NOT full precision (log_sf is
+///                exact there, since P << 1 => Q ~ 1). Declared, not implied.
+///            (3) x >= a+1 -> Lentz continued fraction for Q, then P = 1 - Q.
+///          Convergence: eps = 4*numeric_limits<T>::epsilon() everywhere;
+///            series limit = 20*sqrt(a) + 1000 (measured need ~7.3*sqrt(a)),
+///            CF limit = 1000. BOTH throw std::domain_error when exhausted:
+///            no silent truncation, no fake 0 -- degenerate must be observable.
+///          Central-branch thresholds (declared, not implied):
+///            a >= 1000         : below this the series/CF need only O(1)..O(10)
+///                              terms and the front is small; no asymptotics needed.
+///            |x-a| <= 4*sqrt(a): keeps |t| = |eta|*sqrt(a/2) <= ~2.83, so the
+///                              quadrature intervals stay well inside [-10,10].
+///            L = 10            : exp(-100) truncation of exp(-v^2), far below eps4.
+///            GLN = 48          : Gauss-Legendre nodes/weights on [-1,1], inlined
+///                              as static constexpr T tables to preserve
+///                              single-file copyability / zero third-party deps.
+///                              32 points already reach ~1e-11; 48 is conservative.
 ///        quantile: bracket doubled from a/b, 200 bisection steps on P; p must be in (0,1).
-///        off-support / underflow: log_pdf, log_cdf, log_sf(lambda=+Inf) -> -Inf (honest);
-///          pdf/cdf = exp(log layer), NO clamp, so both layers agree on underflow.
-///          log_sf(lambda <= 0) = 0 is a TRUE VALUE (Q(a,0)=1), not a degenerate fallback.
+///        off-support / underflow (honest, NO clamp):
+///          log_pdf(+Inf) -> -Inf; log_cdf(+Inf) -> 0 (P=1, TRUE VALUE);
+///          log_sf(+Inf)  -> -Inf (Q=0);
+///          log_cdf(lambda <= 0) -> -Inf; log_sf(lambda <= 0) = 0
+///            (Q(a,0)=1, TRUE VALUE, not a degenerate fallback);
+///          NaN: log_cdf(NaN) -> -Inf, log_sf(NaN) -> 0 (falls through the
+///            lambda>0 guard). ASYMMETRICAL -- declared so the two log layers
+///            are not mistaken for a matched pair at NaN.
+///          pdf/cdf = exp(log layer), so both layers agree on underflow.
 ///        ------------------------------------------------------------------
 ///        MCMC PARTICIPATION (real symbol dependency, not just an include):
 ///          run_posterior(cfg, x0) constructs mcmc<T> on the stack and feeds
 ///            log_pi_theta_callable() to mcmc::run(log_pi, x0); returns mcmc_result<T>.
 ///            cfg.sigma = RW step in THETA space (NOT lambda space); cfg.seed == 0
-///            is rejected here, because mcmc's ctor would fall back to lib::seed()
-///            (clock ns + thread id + stack addr) and break reproducibility.
+///            draws a fresh lib::seed() stream (clock ns + thread id + stack addr)
+///            via mcmc's ctor -- pass an explicit non-zero seed for reproducibility.
+///            This is the library-wide 0 = random-stream convention, not a rejection.
 ///            x0 must give a FINITE lp_x: mcmc::run calls check_isinf_or_isnan(lp_x)
 ///            at start; -Inf is a valid REJECT only for candidate lp_y inside the loop.
 ///            {0} means lambda=1. Kernel is stack-local, no chain state in this object.
 ///          posterior_summary / summarize_posterior consume mcmc_result via
 ///            axis(0) + ess_all + mean/variance free functions from mcmc.h:
 ///            mean_mc = mean(exp(theta_i)) pointwise, NEVER exp(mean(theta)) (Jensen);
-///            mcse = sqrt(variance(theta)/ess); variance() uses n-1 while ess()
-///            internally uses n, so MCSE follows the REPORT-layer n-1 convention.
+///            posterior_summary reports TWO MCSE fields on DIFFERENT scales:
+///            mcse_theta = sqrt(variance(theta)/ess), theta space, diagnostic only;
+///            mcse_lambda = sqrt(variance(exp theta)/ess), lambda space, aligned
+///            with the parallel mcse() in mcmc_par/bayesian_par -- pair it with mean_mc.
+///            variance() uses n-1 while ess() internally uses n, so both follow the
+///            REPORT-layer n-1 convention (heuristic: ESS is taken from the theta chain).
 ///            ess<=0 or empty chain -> infinity, never 0/false.
 ///            Closed-form mean()/sd()/quantile() are reported ALONGSIDE, not replaced.
 ///            axis(0) is the theta chain; rhat belongs to bayesian_par (m>=2 chains),
@@ -74,15 +110,23 @@ namespace lib
 			static T eps4() { return std::numeric_limits<T>::epsilon() * T(4); }
 
 			// ---- regularized incomplete gamma, private machinery for the six ----
+			// Three paths + convergence flags; dispatch in gamma_pq below.
+			// Thresholds, eps and failure policy are documented in the @note above.
 			static T gamma_p_series(T a, T x)
 			{
 				T sum = T(1) / a, del = sum, ap = a;
-				for (int n = 0; n < 1000; ++n)
+				const int limit = static_cast<int>(T(20) * std::sqrt(a)) + 1000;
+				bool converged = false;
+				for (int n = 0; n < limit; ++n)
 				{
 					++ap;
 					del *= x / ap;
 					sum += del;
-					if (std::fabs(del) < std::fabs(sum) * eps4()) { break; }
+					if (std::fabs(del) < std::fabs(sum) * eps4()) { converged = true; break; }
+				}
+				if (!converged)
+				{
+					throw std::domain_error("bayesian: gamma_p_series did not converge");
 				}
 				return sum * std::exp(-x + a * std::log(x) - std::lgamma(a));
 			}
@@ -94,6 +138,7 @@ namespace lib
 				T c = T(1) / tiny;
 				T d = T(1) / b;
 				T h = d;
+				bool cf_converged = false;
 				for (int i = 1; i <= 1000; ++i)
 				{
 					const T an = -static_cast<T>(i) * (static_cast<T>(i) - a);
@@ -103,20 +148,126 @@ namespace lib
 					d = T(1) / d;
 					const T del = d * c;
 					h *= del;
-					if (std::fabs(del - T(1)) < eps4()) { break; }
+					if (std::fabs(del - T(1)) < eps4()) { cf_converged = true; break; }
+				}
+				if (!cf_converged)
+				{
+					throw std::domain_error("bayesian: gamma_q_cf did not converge");
 				}
 				return std::exp(-x + a * std::log(x) - std::lgamma(a)) * h;
 			}
-			static T gamma_p(T a, T x)
+			static constexpr int GLN = 48;
+			static constexpr T GLX[GLN] = {
+				static_cast<T>(-9.98771007252426068e-01), static_cast<T>(-9.93530172266350764e-01), static_cast<T>(-9.84124583722826851e-01), static_cast<T>(-9.70591592546247384e-01),
+				static_cast<T>(-9.52987703160430799e-01), static_cast<T>(-9.31386690706554221e-01), static_cast<T>(-9.05879136715569633e-01), static_cast<T>(-8.76572020274247854e-01),
+				static_cast<T>(-8.43588261624393487e-01), static_cast<T>(-8.07066204029442624e-01), static_cast<T>(-7.67159032515740358e-01), static_cast<T>(-7.24034130923814745e-01),
+				static_cast<T>(-6.77872379632663891e-01), static_cast<T>(-6.28867396776513710e-01), static_cast<T>(-5.77224726083972683e-01), static_cast<T>(-5.23160974722232996e-01),
+				static_cast<T>(-4.66902904750958414e-01), static_cast<T>(-4.08686481990716721e-01), static_cast<T>(-3.48755886292160810e-01), static_cast<T>(-2.87362487355455554e-01),
+				static_cast<T>(-2.24763790394689023e-01), static_cast<T>(-1.61222356068891737e-01), static_cast<T>(-9.70046992094626970e-02), static_cast<T>(-3.23801709628694090e-02),
+				static_cast<T>(3.23801709628694090e-02), static_cast<T>(9.70046992094626970e-02), static_cast<T>(1.61222356068891737e-01), static_cast<T>(2.24763790394689023e-01),
+				static_cast<T>(2.87362487355455554e-01), static_cast<T>(3.48755886292160810e-01), static_cast<T>(4.08686481990716721e-01), static_cast<T>(4.66902904750958414e-01),
+				static_cast<T>(5.23160974722232996e-01), static_cast<T>(5.77224726083972683e-01), static_cast<T>(6.28867396776513710e-01), static_cast<T>(6.77872379632663891e-01),
+				static_cast<T>(7.24034130923814745e-01), static_cast<T>(7.67159032515740358e-01), static_cast<T>(8.07066204029442624e-01), static_cast<T>(8.43588261624393487e-01),
+				static_cast<T>(8.76572020274247854e-01), static_cast<T>(9.05879136715569633e-01), static_cast<T>(9.31386690706554221e-01), static_cast<T>(9.52987703160430799e-01),
+				static_cast<T>(9.70591592546247384e-01), static_cast<T>(9.84124583722826851e-01), static_cast<T>(9.93530172266350764e-01), static_cast<T>(9.98771007252426068e-01),
+			};
+			static constexpr T GLW[GLN] = {
+				static_cast<T>(3.15334605230927975e-03), static_cast<T>(7.32755390127575335e-03), static_cast<T>(1.14772345792341322e-02), static_cast<T>(1.55793157229427524e-02),
+				static_cast<T>(1.96161604573553104e-02), static_cast<T>(2.35707608393246615e-02), static_cast<T>(2.74265097083571455e-02), static_cast<T>(3.11672278327978503e-02),
+				static_cast<T>(3.47772225647705394e-02), static_cast<T>(3.82413510658308545e-02), static_cast<T>(4.15450829434648450e-02), static_cast<T>(4.46745608566941690e-02),
+				static_cast<T>(4.76166584924905337e-02), static_cast<T>(5.03590355538542089e-02), static_cast<T>(5.28901894851937088e-02), static_cast<T>(5.51995036999841787e-02),
+				static_cast<T>(5.72772921004029156e-02), static_cast<T>(5.91148396983953717e-02), static_cast<T>(6.07044391658937005e-02), static_cast<T>(6.20394231598924983e-02),
+				static_cast<T>(6.31141922862538535e-02), static_cast<T>(6.39242385846480327e-02), static_cast<T>(6.44661644359499769e-02), static_cast<T>(6.47376968126837649e-02),
+				static_cast<T>(6.47376968126837649e-02), static_cast<T>(6.44661644359499769e-02), static_cast<T>(6.39242385846480327e-02), static_cast<T>(6.31141922862538535e-02),
+				static_cast<T>(6.20394231598924983e-02), static_cast<T>(6.07044391658937005e-02), static_cast<T>(5.91148396983953717e-02), static_cast<T>(5.72772921004029156e-02),
+				static_cast<T>(5.51995036999841787e-02), static_cast<T>(5.28901894851937088e-02), static_cast<T>(5.03590355538542089e-02), static_cast<T>(4.76166584924905337e-02),
+				static_cast<T>(4.46745608566941690e-02), static_cast<T>(4.15450829434648450e-02), static_cast<T>(3.82413510658308545e-02), static_cast<T>(3.47772225647705394e-02),
+				static_cast<T>(3.11672278327978503e-02), static_cast<T>(2.74265097083571455e-02), static_cast<T>(2.35707608393246615e-02), static_cast<T>(1.96161604573553104e-02),
+				static_cast<T>(1.55793157229427524e-02), static_cast<T>(1.14772345792341322e-02), static_cast<T>(7.32755390127575335e-03), static_cast<T>(3.15334605230927975e-03),
+			};
+
+			// ---- large-shape central branch (Temme's eta transform) ----
+			// Dimensionless formulation: NO front cancellation, NO O(sqrt(a)) iteration.
+			// Everything is an O(1) ratio, so a never enters as a large absolute term.
+			//   P(a,x) = R(a)/sqrt(pi) * int_{-10}^{t} exp(-v^2) g(v) dv   (truncated)
+			//   Q(a,x) = R(a)/sqrt(pi) * int_{t}^{10} exp(-v^2) g(v) dv   (DIRECT, not 1-P)
+			//   t = eta*sqrt(a/2), eta = sign(y-1)*sqrt(2(y-1-log1p(y-1))), y=x/a
+			//   g(v) = eta/delta, delta-log1p(delta)=eta^2/2, eta=v*sqrt(2/a)
+			//   R(a) = a^a e^-a sqrt(2pi/a)/Gamma(a), Stirling series (no lgamma cancellation)
+			// Fixed 48-point Gauss-Legendre on [-10,t] and [t,10]; cost independent of a.
+			// L=10 truncates exp(-v^2) at exp(-100) (<< eps4); GLN=48 is a
+			// conservative order (32 already reaches ~1e-11). Nodes/weights are
+			// inlined above as static constexpr T to keep this header standalone.
+			// g_of uses the small-eta expansion 1 - eta/3 + eta^2/12 near eta=0,
+			// where Newton on delta would suffer front cancellation / division by delta.
+			static T stirling_R(T a)
 			{
-				if (!(x > T(0))) { return T(0); }
-				return x < a + T(1) ? gamma_p_series(a, x) : T(1) - gamma_q_cf(a, x);
+				const T ia = T(1) / a, ia2 = ia * ia;
+				return std::exp(-ia * (T(1) / 12 - ia2 * (T(1) / 360
+					- ia2 * (T(1) / 1260 - ia2 / 1680))));
 			}
-			static T gamma_q(T a, T x)
+			static T solve_delta(T eta)
 			{
-				if (!(x > T(0))) { return T(1); }
-				return x < a + T(1) ? T(1) - gamma_p_series(a, x) : gamma_q_cf(a, x);
+				const T target = eta * eta / 2;
+				T d = eta + eta * eta / 3;
+				for (int i = 0; i < 4; ++i)
+				{
+					const T f = d - std::log1p(d) - target;
+					d -= f * (T(1) + d) / d;
+				}
+				return d;
 			}
+			static T g_of(T v, T a)
+			{
+				const T eta = v * std::sqrt(T(2) / a);
+				// Newton on delta-log1p(delta)=eta^2/2 loses all precision as eta->0
+				// (front cancellation + division by delta). Use Temme's small-eta
+				// expansion: delta = eta(1 + eta/3 + eta^2/36 + ...), g = eta/delta.
+				if (std::fabs(eta) < std::sqrt(std::numeric_limits<T>::epsilon()))
+				{
+					return T(1) - eta / T(3) + eta * eta / T(12);
+				}
+				return eta / solve_delta(eta);
+			}
+			static std::pair<T, T> pq_asympt(T a, T x)
+			{
+				const T d0 = (x - a) / a;
+				const T eta = (d0 >= T(0) ? T(1) : T(-1))
+					* std::sqrt(T(2) * std::fabs(d0 - std::log1p(d0)));
+				const T t = eta * std::sqrt(a / 2);
+				const T L = T(10);
+				const T R = stirling_R(a);
+				T ip = T(0), iq = T(0);
+				for (int k = 0; k < GLN; ++k)
+				{
+					const T vp = T(0.5) * (t + L) * GLX[k] + T(0.5) * (t - L);
+					ip += T(0.5) * (t + L) * GLW[k] * std::exp(-vp * vp) * g_of(vp, a);
+					const T vq = T(0.5) * (L - t) * GLX[k] + T(0.5) * (L + t);
+					iq += T(0.5) * (L - t) * GLW[k] * std::exp(-vq * vq) * g_of(vq, a);
+				}
+				const T c = R / std::sqrt(T(3.14159265358979323846));
+				return { c * ip, c * iq };
+			}
+			static std::pair<T, T> gamma_pq(T a, T x)
+			{
+				if (!(x > T(0))) { return { T(0), T(1) }; }
+				// central region: series/CF are O(sqrt(a)) and front-suffering here.
+				// a>=1000 gates the asymptotics; 4*sqrt(a) keeps |t| <= ~2.83 << L=10.
+				if (a >= T(1000) && std::fabs(x - a) <= T(4) * std::sqrt(a))
+				{
+					return pq_asympt(a, x);
+				}
+				if (x < a + T(1))
+				{
+					const T p = gamma_p_series(a, x);
+					return { p, T(1) - p };
+				}
+				const T q = gamma_q_cf(a, x);
+				return { T(1) - q, q };
+			}
+
+			static T gamma_p(T a, T x) { return gamma_pq(a, x).first; }
+			static T gamma_q(T a, T x) { return gamma_pq(a, x).second; }
 
 		public:
 			bayesian(T alpha, T beta) : alpha_(alpha),
@@ -188,15 +339,11 @@ namespace lib
 			mcmc_result<T> run_posterior(const mcmcconfig<T>& cfg,
 				const std::vector<T>& x0) const
 			{
-				if (cfg.seed == 0)
-				{
-					throw std::invalid_argument("bayesian::run_posterior: cfg.seed must be explicit and non-zero");
-				}
 				if (x0.empty())
 				{
 					throw std::invalid_argument("bayesian::run_posterior: x0 must be non-empty");
 				}
-				mcmc<T> kernel(cfg);  
+				mcmc<T> kernel(cfg);
 				return kernel.run(log_pi_theta_callable(), x0);
 			}
 
@@ -204,10 +351,12 @@ namespace lib
 			{
 				mcmc_result<T> chain;
 				T mean_closed;
-				T sd_closed;   
-				T mean_mc;  
-				T ess_, mcse_theta , accept_rate;
+				T sd_closed;
+				T mean_mc;
+				T ess_, mcse_theta, accept_rate;
+				T mcse_lambda;                    // lambda-space, comparable with parallel mcse()
 				std::size_t n_rows;
+
 			};
 
 			posterior_summary summarize_posterior(const mcmcconfig<T>& cfg,
@@ -231,6 +380,8 @@ namespace lib
 				s.ess_ = e;
 				s.mcse_theta = (e > T(0) && !th.empty())
 					? std::sqrt(lib::math::variance<T>(sth) / e) : inf;
+				s.mcse_lambda = (e > T(0) && !lam.empty())
+					? std::sqrt(lib::math::variance<T>(slam) / e) : inf;
 				s.accept_rate = r.accept_rate;
 				s.n_rows = r.n_rows;
 				return s;
@@ -248,7 +399,8 @@ namespace lib
 
 			T log_cdf(T lambda) const
 			{
-				if (!(lambda > T(0)) || !std::isfinite(lambda)) { return ninf(); }
+				if (!std::isfinite(lambda)) return lambda > T(0) ? T(0) : ninf();
+				if (!(lambda > T(0))) return ninf();
 				return std::log(gamma_p(shape(), rate() * lambda));
 			}
 			T cdf(T lambda) const { return std::exp(log_cdf(lambda)); }

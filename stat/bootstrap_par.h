@@ -18,30 +18,44 @@
 /// @note** Contract (golden / CI judgment, not relying on caller to remember)
 ///  1) Pool: Only borrows external lib::thread_runner*; never new / start / kill.
 ///     One pool, one batch managed by the caller; runner lifecycle belongs to the caller.
-///  2) Serialization point: batch_mtx_ encloses the entire batch (submit W items + wait_all),
-///     preventing two incoming/fit operations from overlapping; does not hold the lock across object state access outside of wait_all.
+///  2) Serialization point: batch_mtx_ encloses the entire batch (submit W items +
+///     wait_all + publish); two run_pipeline-based operations cannot overlap. It is
+///     released before run_pipeline returns, so get_all* / get_all_ref readers are
+///     NOT covered by it -- those are caller-serialized (see @warning).
 ///  3) Worker does not capture this: own / flat / view / atomic are all held by value via shared_ptr.
-///     run_pipeline returns and everything is destructed, no dangling pointers.
+///     run_pipeline returns the produced batch BY VALUE; fit() consumes that return,
+///     never a lock-free re-read of the shared flat_ slot. Worker state dies on return.
 ///  4) Seed: Block k uses base_seed ^ mix64(k+1) to derive (based on block number, not global round),
 ///     not using rng_discard. Same (seed, CHUNK, range) reproduces bit-for-bit for EVERY pool size W;
 ///     W only decides which worker claims a block, never the block's seed or contents.
 ///     Bit-for-bit identical to "single-thread running rounds directly" only when range <= CHUNK
 ///     (single block): each block re-seeds from the base instead of continuing one global stream.
-///     lib::seed() changes on every call; for reproducibility, the caller must explicitly pass seed.
+///     seed == 0 draws a fresh lib::seed() stream (changes on every call); for
+///     reproducibility, the caller must explicitly pass a non-zero seed.
 ///  5) Data: Blocks only slice "round intervals"; each round redraws with replacement from the full sample view, never slicing sub-spans
 ///     (otherwise n in pick_dist(0, n-1) inside math::bootstrap::incoming would drift).
 ///  6) Exceptions: Not swallowed. thread_runner::wait_all() rethrows the first task exception in submission order,
 ///     this header does not catch or print; the upper layer sees the real exception, not half results.
-///  7) get_all_ref / begin / end are borrowed references; dangling once the lock is released, same lifetime as the object;
-///     for copies use get_all(). reset() reuses, release() truly returns the memory.
-/// @warning NOT thread-safe with respect to concurrent calls.
-///   publish_mtx_ makes every access to flat_ race-free (no UB), but the logical
-///   pairing of one run with its OWN result is not protected: batch_mtx_ covers
-///   run_pipeline internally yet releases before fit() reads flat_, so another
-///   thread can publish a complete batch in between and fit() may return that
-///   other batch's replicates. Callers MUST serialize fit() / fit_process() /
-///   get_all_process() externally, or use fit_with() / fit_with_process(),
-///   whose fit_with_impl holds batch_mtx_ across submit -> wait_all -> publish.
+///  7) get_all_ref / begin / end are ZERO-COPY borrowed views. The library does NOT
+///     extend publish_mtx_ past the accessor: the returned reference is valid only
+///     until the next publish (any incoming / fit / fit_with) or object death.
+///     Holding such a view while ANY thread publishes is a DATA RACE => UB; the
+///     library neither detects nor prevents it -- the caller pays for the speed.
+///     Use get_all() / get_all_as() / get_all_process() to pay the O(B) copy and
+///     own the data. reset() reuses, release() truly returns the memory.
+/// @warning NOT thread-safe with respect to concurrent calls; the caller owns the
+///   serialization cost. The library guarantees only that ONE fit()/fit_process()/
+///   fit_mean()/fit_variance() call receives ITS OWN batch (run_pipeline returns
+///   it by value), never a different batch's replicates. It does NOT guarantee:
+///     - which batch the published flat_ / get_all* / get_all_ref / get_all_process
+///       reflect under concurrent runs: that is the LAST published batch;
+///     - any synchronization for zero-copy borrowed views (see 7): racing a view
+///       with a publish is UB, not a "logical wrong answer".
+///   Callers MUST externally serialize runs against state readers, or pay for
+///   get_all()/get_all_as()/get_all_process() copies and serialize those reads too.
+///   fit_with()/fit_with_process() hold batch_mtx_ across submit -> wait_all ->
+///   publish and are batch-self-consistent by construction; they are NOT a
+///   concurrency-safe substitute for caller serialization.
 
 
 namespace lib
@@ -51,7 +65,7 @@ namespace lib
         template <lib::is_float_point T = double>
         class stat_callback
         {
-            struct holder_base 
+            struct holder_base
             {
                 virtual ~holder_base() = default;
                 virtual T call(const T* p, size_t n) const = 0;
@@ -104,7 +118,7 @@ namespace lib
         {
             static constexpr size_t Default_chunk = 20000;
 
-            lib::thread_runner* runner_{ nullptr }; 
+            lib::thread_runner* runner_{ nullptr };
             size_t CHUNK = Default_chunk;
             std::mutex         batch_mtx_;
             mutable std::mutex publish_mtx_;
@@ -117,7 +131,7 @@ namespace lib
             std::vector<T>   flat_;
 
             template <class Fn>
-            void run_pipeline(const T* first, size_t n, size_t range,
+            std::vector<T> run_pipeline(const T* first, size_t n, size_t range,
                 Fn&& fn, uint64_t seed)
             {
                 if (n == 0)     throw std::invalid_argument("bootstrap data is empty");
@@ -142,7 +156,7 @@ namespace lib
 
                 for (size_t w = 0; w < W; ++w)
                 {
-                    runner_->submit([own, flat, next, cb, data_size, rounds, bseed, nblk, flat_data , chunk]
+                    runner_->submit([own, flat, next, cb, data_size, rounds, bseed, nblk, flat_data, chunk]
                         {
                             lib::math::bootstrap<T> one(chunk);
                             const std::span<const T> view(own->data(), data_size);
@@ -163,7 +177,7 @@ namespace lib
                 }
 
                 runner_->wait_all();
-
+                std::vector<T> produced = std::move(*flat);
                 {
                     std::lock_guard<std::mutex> pub(publish_mtx_);
                     data_own_ = std::move(*own);
@@ -171,17 +185,18 @@ namespace lib
                     fn_ = *cb;
                     rounds_ = rounds;
                     base_seed_ = bseed;
-                    flat_ = std::move(*flat);
+                    flat_ = produced;              // publish a copy for state queries
                 }
+                return produced;                   // O(1) move: fit() consumes ITS OWN batch
             }
 
         public:
-            explicit bootstrap(lib::thread_runner* r, size_t max_ = Default_chunk )
+            explicit bootstrap(lib::thread_runner* r, size_t max_ = Default_chunk)
                 : runner_(r), CHUNK(max_ == 0 ? Default_chunk : max_)
             {
                 if (!runner_) { throw std::invalid_argument("bootstrap runner is null"); }
             }
- 
+
 
             template <lib::is_contiguous_container IN, typename Fn>
             void incoming(const IN& data, size_t range, Fn&& fn, uint64_t seed_ = lib::seed())
@@ -191,14 +206,12 @@ namespace lib
             }
 
             template <lib::is_contiguous_container IN, typename Stat>
-            lib::math::bootstrap<T> fit(const IN& x, size_t B, Stat&& stat,
-                uint64_t seed = lib::seed())
+            lib::math::bootstrap<T> fit(const IN& x, size_t B, Stat&& stat, uint64_t seed = lib::seed())
             {
-                run_pipeline(std::data(x), std::size(x), B,
+                std::vector<T> produced = run_pipeline(std::data(x), std::size(x), B,
                     std::forward<Stat>(stat), seed);
                 lib::math::bootstrap<T> out(B);
-                std::lock_guard<std::mutex> pub(publish_mtx_);
-                out.incoming_raw(flat_);
+                out.incoming_raw(std::move(produced));
                 return out;
             }
 
@@ -312,7 +325,7 @@ namespace lib
                 D copy_dist{ dist };
                 for (size_t w = 0; w < W; ++w)
                 {
-                    runner_->submit([flat, next, cb, n, B, seed, nblk, flat_data, copy_dist,chunk]
+                    runner_->submit([flat, next, cb, n, B, seed, nblk, flat_data, copy_dist, chunk]
                         {
                             lib::math::bootstrap<T> one(chunk);
                             for (;;)

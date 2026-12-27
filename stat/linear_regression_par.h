@@ -1,24 +1,5 @@
 #pragma once
 
-/// linear_regression_par.h -- parallel row-bootstrap OLS / WLS / Ridge
-///
-/// @note Contract (aligned with bootstrap_par.h):
-///   - Block i uses blk_seed = base ^ mix64(blk + 1); depends ONLY on blk, never on W.
-///     Same (seed, B, nblk) reproduces bit-for-bit for every W. nblk==1 with base =
-///     seed^mix64(1) is the raw-seed golden path.
-///   - seed = 0 means "do not reseed" (library-wide convention).
-///   - Blocks claimed by atomic fetch_add, no static B/W split.
-///   - Failed / non-finite replicates are NaN in flat_; result::failed() counts
-///     the NaN entries (= failed rows * p), not the number of failed rows.
-///   - result fields mirror math::regression_bootstrap::coeff_result:
-///       beta_hat / sd / mcse / bias / ci / basic_ci / replicates / failed
-///     `se` is only a compatibility alias of sd (never sd/sqrt(B)).
-///
-/// @note Ownership: get_all_ref()/get_result() borrow flat_, valid until next run().
-///   result also borrows the X/y/w references passed to run(): they must outlive
-///   the result (score/log_likelihood/aic/bic dereference w_). get_result()
-///   throws before the first run()./
-
 #include <vector>
 #include <thread>
 #include <mutex>
@@ -29,12 +10,33 @@
 #include <span>
 #include <limits>
 #include <algorithm>
+#include <memory>
 #include <cstddef>
 #include "linear_regression.h"
 #include "regression_bootstrap.h"
 #include "thread_runner.h"
 #include "tools.h"
 #include "xoshiro256pp.h"
+
+/// linear_regression_par.h -- parallel row-bootstrap OLS / WLS / Ridge
+///
+/// @note Contract (aligned with bootstrap_par.h):
+///   - Block i uses blk_seed = base ^ mix64(blk + 1); depends ONLY on blk, never on W.
+///     Same (seed, B, nblk) reproduces bit-for-bit for every W. nblk==1 with base =
+///     seed^mix64(1) is the raw-seed golden path.
+///   - seed = 0 means "fresh lib::seed() stream" (library-wide convention).
+///   - Blocks claimed by atomic fetch_add, no static B/W split.
+///   - Failed / non-finite replicates are NaN in flat_; result::failed() counts
+///     the NaN entries (= failed rows * p), not the number of failed rows.
+///   - result fields mirror math::regression_bootstrap::coeff_result:
+///       beta_hat / sd / mcse / bias / ci / basic_ci / replicates / failed
+///     `se` is only a compatibility alias of sd (never sd/sqrt(B)).
+///
+/// @note Ownership: get_all_ref() borrows flat_ (valid until next run()).
+///   get_result() returns a SELF-OWNING snapshot: it copies flat_ and holds shared
+///   ownership of X/y/w, so a result may safely outlive the executor, and the
+///   w = {} default argument cannot dangle. score/log_likelihood/aic/bic
+///   dereference *w_. get_result() throws before the first run()./
 
 namespace lib
 {
@@ -48,9 +50,9 @@ namespace lib
             lib::thread_runner work;
             std::mutex submit_mtx_;
             std::vector<T> flat_;                 // B x p, row-major
-            const lib::math::matrix<T>* X_{ nullptr };
-            const std::vector<T>* y_{ nullptr };
-            const std::vector<T>* w_{ nullptr };
+            std::shared_ptr<const lib::math::matrix<T>> X_;
+            std::shared_ptr<const std::vector<T>> y_;
+            std::shared_ptr<const std::vector<T>> w_;
             T lambda_{ T(0) };
             T alpha_{ T(0.05) };
             bool has_intercept_{ true };
@@ -109,7 +111,10 @@ namespace lib
                 if (W == 0) throw std::runtime_error("thread pool is stopped");
 
                 full_ = math_model::fit(X, y, w, lambda, has_intercept);
-                X_ = &X; y_ = &y; w_ = &w;
+                // w = {} is a temporary: never store its address, always copy.
+                X_ = std::make_shared<const lib::math::matrix<T>>(X);
+                y_ = std::make_shared<const std::vector<T>>(y);
+                w_ = std::make_shared<const std::vector<T>>(w);
                 lambda_ = lambda; alpha_ = alpha; has_intercept_ = has_intercept;
                 B_ = B; p_ = p; seed_ = seed;
                 flat_.assign(B * p, std::numeric_limits<T>::quiet_NaN());
@@ -132,7 +137,7 @@ namespace lib
                                 if (blk >= nblk) break;
                                 const uint64_t blk_seed = base ^ lib::mix64(static_cast<uint64_t>(blk) + 1);
                                 lib::gen_xoshiro256pp<uint64_t> rng;
-                                if (blk_seed != 0) rng.reseed(blk_seed);
+                                rng.reseed(blk_seed != 0 ? blk_seed : lib::seed());
 
                                 const size_t begin = blk * chunk;
                                 const size_t cnt = std::min(chunk, B - begin);
@@ -208,10 +213,11 @@ namespace lib
             // ---------------- result: mirrors coeff_result ----------------
             class result
             {
-                std::span<const T> s_;                // B x p, borrowed
-                const lib::math::matrix<T>* X_;
-                const std::vector<T>* y_;
-                const std::vector<T>* w_;
+                std::shared_ptr<const std::vector<T>> flat_own_;  // owns the B x p snapshot
+                std::span<const T> s_;                // view into *flat_own_
+                std::shared_ptr<const lib::math::matrix<T>> X_;
+                std::shared_ptr<const std::vector<T>> y_;
+                std::shared_ptr<const std::vector<T>> w_;
                 math_model model_;                    // built from COMPLETE fit
                 parameter full_;
                 T lambda_, alpha_;
@@ -246,12 +252,28 @@ namespace lib
                 }
 
             public:
+                // Preferred: result owns everything it reads.
+                result(std::shared_ptr<const std::vector<T>> snap,
+                    std::shared_ptr<const lib::math::matrix<T>> X,
+                    std::shared_ptr<const std::vector<T>> y,
+                    std::shared_ptr<const std::vector<T>> w,
+                    parameter full, T lambda, T alpha, size_t B, size_t p)
+                    : flat_own_(std::move(snap))
+                    , s_(flat_own_->data(), flat_own_->size())
+                    , X_(std::move(X)), y_(std::move(y)), w_(std::move(w))
+                    , model_(full)
+                    , full_(std::move(full))
+                    , lambda_(lambda), alpha_(alpha), B_(B), p_(p) {
+                }
+
+                // Compatibility overloads: deep-copy borrowed inputs, never retain them.
                 result(std::span<const T> s, const lib::math::matrix<T>* X, const std::vector<T>* y,
                     const std::vector<T>* w, parameter full, T lambda, T alpha, size_t B, size_t p)
-                    : s_(s), X_(X), y_(y), w_(w)
-                    , model_(full)
-                    , full_(full)
-                    , lambda_(lambda), alpha_(alpha), B_(B), p_(p) {
+                    : result(std::make_shared<const std::vector<T>>(s.begin(), s.end()),
+                        X ? std::make_shared<const lib::math::matrix<T>>(*X) : nullptr,
+                        y ? std::make_shared<const std::vector<T>>(*y) : nullptr,
+                        w ? std::make_shared<const std::vector<T>>(*w) : std::make_shared<const std::vector<T>>(),
+                        std::move(full), lambda, alpha, B, p) {
                 }
 
                 result(std::span<const T> s, const lib::math::matrix<T>* X, const std::vector<T>* y,
@@ -387,11 +409,12 @@ namespace lib
 
             result get_result() const
             {
-                if (B_ == 0 || X_ == nullptr || y_ == nullptr || w_ == nullptr)
+                if (B_ == 0 || !X_ || !y_ || !w_)
                 {
                     throw std::logic_error("ols_regression: get_result() before run()");
                 }
-                return result(get_all_ref(), X_, y_, w_, full_, lambda_, alpha_, B_, p_);
+                auto snap = std::make_shared<const std::vector<T>>(flat_);
+                return result(snap, X_, y_, w_, full_, lambda_, alpha_, B_, p_);
             }
         };
     }

@@ -85,6 +85,18 @@ int main()
 
 更多用法见测试文档预览：[测试文档](https://github.com/MensuraStat/decisioncpp/tree/master/test)
 
+## AI使用
+
+此处AI用于项目与代码审查、补充注释，并辅助起草部分实现内容。AI生成代码绝不会被直接复制：任何进入代码仓库的AI起草代码，都必须经过两条已记录路径之一——双模型共识、对每条建议的作者审查、GCC编译与运行，以及独立的MSVC交叉验证。完整披露信息请参阅项目公告。[公告](https://github.com/MensuraStat/decisioncpp/blob/master/project-announcement.txt)
+
+作者始终秉持 : AI本质上是一台概率机器，可能会出错，每一条建议在上线前都会经过人工审核的原则
+
+## 发布
+
+**bit-for-bit**
+
+项目第一版:[v0.1.0](https://github.com/MensuraStat/decisioncpp/releases)
+
 ## 许可证
 
 MIT 许可证（以下为具法律效力的英文原文，中文译述不替代原文）：

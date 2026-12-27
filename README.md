@@ -83,6 +83,26 @@ Compile command: `g++ -std=c++20 -I/path/to/decisioncpp -O2 -pthread example.cpp
 
 For more usage examples, see the [test document](https://github.com/MensuraStat/decisioncpp/tree/master/test).
 
+## AI usage
+
+AI is used here for project and code review, supplementary notes, and as
+assistance in drafting part of the implementation. AI output is never copied
+in directly: any AI-drafted code that enters the repository goes through one
+of the two documented paths — dual-model consensus, author review of every
+suggestion, GCC compile-and-run, then an independent MSVC cross-check, with
+the verified output attached at the end of each file. See the
+[project announcement](https://github.com/MensuraStat/decisioncpp/blob/master/project-announcement.txt)
+for the full disclosure.
+
+AI is at its core a probabilistic machine and may make mistakes; every
+suggestion is reviewed by a human before it lands
+
+## Release
+
+**bit-for-bit**
+
+Project's first version : [v0.1.0](https://github.com/MensuraStat/decisioncpp/releases)
+
 ## License
 
 MIT License

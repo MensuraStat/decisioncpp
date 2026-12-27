@@ -1,6 +1,6 @@
 # decisioncpp 逐文件测试（per-file tests）
 
-[English](https://github.com/MensuraStat/decisioncpp/blob/master/test/per_file/English.md) | 中文
+[English](https://github.com/MensuraStat/decisioncpp/blob/master/test/per_file_2026_12_27/English.md) | 中文
 
 25 个头文件，25 个独立 `*_test.cpp`。**每个测试只包含它要验证的那一个 `stat/*.h`**
 （外加不依赖任何库代码的 `test_util.h`），一个测试一个进程、一次独立编译 —— 所以

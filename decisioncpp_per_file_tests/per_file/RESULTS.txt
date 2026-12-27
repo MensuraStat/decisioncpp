@@ -1,0 +1,27 @@
+[PASS] all.h                      checks=6 fails=0
+[PASS] bayesian_par.h             checks=44 fails=0
+[PASS] bayesian.h                 checks=59 fails=0
+[PASS] bootstrap_model.h          checks=14 fails=0
+[PASS] bootstrap_par.h            checks=30 fails=0
+[PASS] bootstrap.h                checks=28 fails=0
+[PASS] linear_regression_par.h    checks=39 fails=0
+[PASS] linear_regression.h        checks=22 fails=0
+[PASS] matrix.h                   checks=25 fails=0
+[PASS] mcmc_par.h                 checks=73 fails=0
+[PASS] mcmc.h                     checks=23 fails=0
+[PASS] montecarlofp_model.h       checks=15 fails=0
+[PASS] montecarlofp_par.h         checks=33 fails=0
+[PASS] montecarlofp.h             checks=21 fails=0
+[PASS] normal_model.h             checks=12 fails=0
+[PASS] normal_par.h               checks=2084 fails=0
+[PASS] normal.h                   checks=34 fails=0
+[PASS] poisson_model.h            checks=14 fails=0
+[PASS] poisson_par.h              checks=2080 fails=0
+[PASS] poisson.h                  checks=533 fails=0
+[PASS] regression_bootstrap.h     checks=269 fails=0
+[PASS] thread_runner.h            checks=12 fails=0
+[PASS] tools.h                    checks=12 fails=0
+[PASS] welford.h                  checks=8 fails=0
+[PASS] xoshiro256pp.h             checks=4621 fails=0
+=== per-file tests: PASS=25 FAIL=0 BUILD_WARN=0 ===
+    compiler: /usr/bin/g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic -pthread -I/data/workspace/decisioncpp_root -I/data/workspace/decisioncpp_root/test/per_file

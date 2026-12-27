@@ -1,6 +1,6 @@
 # decisioncpp Per-File Tests
 
-English | [中文](https://github.com/MensuraStat/decisioncpp/blob/master/test/per_file/README.md)
+English | [中文](https://github.com/MensuraStat/decisioncpp/blob/master/test/per_file_2026_12_27/README.md)
 
 25 headers, 25 standalone `*_test.cpp` files. **Each test includes exactly the one
 `stat/*.h` it verifies** (plus `test_util.h`, which depends on no library code).

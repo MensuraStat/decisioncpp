@@ -94,8 +94,7 @@ the verified output attached at the end of each file. See the
 [project announcement](https://github.com/MensuraStat/decisioncpp/blob/master/project-announcement.txt)
 for the full disclosure.
 
-AI is at its core a probabilistic machine and may make mistakes; every
-suggestion is reviewed by a human before it lands
+The author consistently adheres to the principle that AI is essentially a probabilistic machine and can make mistakes, and that every suggestion undergoes manual review before going live.
 
 ## Release
 

@@ -1,6 +1,7 @@
 # decisioncpp Performance Comparison Tests
 
 English | [中文](https://github.com/MensuraStat/decisioncpp/blob/master/test/per_comparison_test_2026_12_27/perf/README_zh.md)
+
 Seven benchmark programs. They answer **one** question: for a fixed workload and a
 fixed seed, how does wall-clock change as the worker count `W` grows — **and does
 the result stay bit-for-bit identical?**

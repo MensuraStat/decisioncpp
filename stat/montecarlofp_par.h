@@ -1,23 +1,5 @@
 #pragma once
 
-// montecarlofp_par.h -- parallel Monte Carlo engine
-//   Chunk water-level: paths split into fixed-size chunks, workers atomically claim
-//   (blk, len); block_seed = base_seed ^ mix64(blk+1), independent of W.
-//   thread_runner contract (see thread_runner.h):
-//     - submit() auto-registers the batch on the CALLING thread (thread_local seq range)
-//     - one submit batch pairs with one wait_all() on the SAME thread
-//     - wait_all() rethrows the first task exception (no manual error flags needed)
-//   - merge() returns (n, mean, m2), not just mean.
-//   - submit + wait_all are the only batch primitives (no begin_batch / wait_all(bid)).
-//   - run_until rotates the round seed and reports real elapsed time.
-//   - one welford slot per logical block => deterministic reduction order.
-//   - run_until's inner chunking depends on LOGICAL ROUNDS only, NEVER on
-//     pool_size(). Otherwise W changes nblk and block seeds, breaking the
-//     "worker count does not affect results" contract. W=1 baseline is kept:
-//     one logical block per round, block_seed = rseed ^ mix64(1).
-//   Reproducibility: bit-level identity covers price / se / ci / paths / converged.
-//     elapsed_ms (mcfp_result.ms) is wall-clock and informational only.
-
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -25,18 +7,45 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <stdexcept>
 #include <thread>
 #include <type_traits>
 #include <utility>
 #include <vector>
+
 #include "thread_runner.h"
 #include "montecarlofp.h"
 #include "montecarlofp_model.h"
 #include "tools.h"
-#include "welford.h"
 #include "xoshiro256pp.h"
+#include "tile.h"
+
+// montecarlofp_par.h -- parallel Monte Carlo engine
+//   Chunk water-level: paths split into fixed-size chunks, workers atomically claim
+//   (blk, len); seed_for(base, i) anchors each GLOBAL index i (tile.h), so W
+//   changes only the claim width, never a seed or the reduction order.
+//   thread_runner contract (see thread_runner.h):
+//     - submit() auto-registers the batch on the CALLING thread (thread_local seq range)
+//     - one submit batch pairs with one wait_all() on the SAME thread
+//     - wait_all() rethrows the first task exception (no manual error flags needed)
+//    - reduce(cache) is the ONLY reduction: summary<T> (n, mean, m2) in strict
+//     global-index order. No per-block welford slots, no acc, no merge().
+//     Independent-experiment moments belong to the test/CI layer (see tile.h).
+//   - submit + wait_all are the only batch primitives (no begin_batch / wait_all(bid)).
+//   - run_until rotates the round seed and reports real elapsed time.
+//   - welford slots are kept per logical block for cross-check only; the seed
+//     anchor is seed_for(base, i) per GLOBAL index, never per block or worker.
+//   - run_until's inner chunking depends on LOGICAL ROUNDS only, NEVER on
+//     pool_size(). rseed = base ^ mix64(round+1) is a round BASE, not a block
+//     seed: run_impl derives each global index via spawn(base, lo+j), so neither
+//     W nor chunk re-numbers anything. REPRODUCTION KEY = (seed, paths).
+//   Reproducibility: bit-level identity covers price / se / ci / paths / converged.
+//      elapsed_ms (mcfp_result::elapsed_ms) is wall-clock and informational only.
+//   Seed: explicit 0 draws a fresh lib::seed() stream (library-wide convention);
+//     seed_ is therefore always non-zero. override_seed = 0 on run()/run_impl()
+//     is a SENTINEL ("use seed_"), not a seed value -- declared, not implied.
+//     run_until_impl passes rseed = base ^ mix64(round+1) on that slot; rseed == 0
+//     would break the round rotation (2^-64 edge, not enforced).
 
 namespace lib
 {
@@ -50,8 +59,8 @@ namespace lib
         public:
             static constexpr std::size_t default_chunk = 4096;
 
-            explicit montecarlofp(std::size_t n = std::thread::hardware_concurrency())
-                : work_(n == 0 ? 1 : n), seed_(lib::seed())
+            explicit montecarlofp(std::size_t n = std::thread::hardware_concurrency() ,uint64_t __seed = lib::seed())
+                : work_(n == 0 ? 1 : n), seed_(__seed == 0 ? lib::seed() : __seed)
             {
                 work_.start();
             }
@@ -60,7 +69,7 @@ namespace lib
             montecarlofp(const montecarlofp&) = delete;
             montecarlofp& operator=(const montecarlofp&) = delete;
 
-            void rng_reseed(std::uint64_t s) { seed_.store(s); }
+            void rng_reseed(std::uint64_t s) { seed_.store(s == 0 ? lib::seed() : s); }
             std::size_t pool_size() const { return work_.pool_size(); }
 
             // ---------------- Fn version ----------------
@@ -78,7 +87,7 @@ namespace lib
                 const std::size_t nblk = (paths + chunk - 1) / chunk;
                 const std::size_t W = std::max<std::size_t>(1, std::min(work_.pool_size(), nblk));
 
-                std::vector<lib::math::welford<T>> partials(nblk);
+                std::vector<T> cache(paths);
                 std::atomic<std::size_t> next{ 0 };
                 const auto t0 = std::chrono::high_resolution_clock::now();
 
@@ -96,13 +105,13 @@ namespace lib
                                 if (blk >= nblk) { break; }
                                 const std::size_t lo = blk * chunk;
                                 const std::size_t len = std::min(chunk, paths - lo);
-                                const std::uint64_t bseed = base ^ lib::mix64(static_cast<uint64_t>(blk) + 1);
-                                lib::gen_xoshiro256pp<uint64_t> rng(bseed);
+                               
                                 for (std::size_t j = 0; j < len; ++j)
                                 {
+                                    auto rng = lib::spawn(base, lo + j);
                                     T v = fn(rng);
                                     lib::check_isinf_or_isnan(v);
-                                    partials[blk].incoming(v);
+                                    cache[lo + j] = v;
                                 }
                             }
                         }
@@ -110,7 +119,7 @@ namespace lib
                 }
                 work_.wait_all();   // rethrows worker exceptions; no half-baked result
 
-                const acc a = merge(partials);
+                const lib::summary<T> a = lib::reduce(cache);
                 return finish(a.mean, a.m2, a.n, elapsed_ms_since(t0), z);
             }
 
@@ -212,7 +221,7 @@ namespace lib
                 const std::uint64_t base = override_seed ? override_seed : seed_.load();
                 const std::size_t nblk = (paths + chunk - 1) / chunk;
                 const std::size_t W = std::max<std::size_t>(1, std::min(work_.pool_size(), nblk));
-                std::vector<lib::math::welford<T>> partials(nblk);
+                std::vector<T> cache(paths);
                 std::atomic<std::size_t> next{ 0 };
                 const auto t0 = std::chrono::high_resolution_clock::now();
 
@@ -231,12 +240,13 @@ namespace lib
                                 if (blk >= nblk) { break; }
                                 const std::size_t lo = blk * chunk;
                                 const std::size_t len = std::min(chunk, paths - lo);
-                                lib::gen_xoshiro256pp<uint64_t> rng(base ^ lib::mix64(static_cast<uint64_t>(blk) + 1));
+                             
                                 for (std::size_t j = 0; j < len; ++j)
                                 {
+                                    auto rng = lib::spawn(base, lo + j);
                                     T v = p(rng, scratch);
                                     lib::check_isinf_or_isnan(v);
-                                    partials[blk].incoming(v);
+                                    cache[lo + j] = v;
                                 }
                             }
                         }
@@ -244,7 +254,7 @@ namespace lib
                 }
                 work_.wait_all();
 
-                const acc a = merge(partials);
+                const lib::summary<T> a = lib::reduce(cache);
                 return finish(a.mean, a.m2, a.n, elapsed_ms_since(t0), z);
             }
 

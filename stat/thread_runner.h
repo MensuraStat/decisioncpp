@@ -17,6 +17,8 @@
 #include <iterator>
 #include <utility>
 
+/// This implementation is not a general-purpose thread pool, but a utility specifically provided for the developers of this library.
+
 /// @note thread_runner — fixed-size worker pool (std::jthread + stop_token)
 ///
 /// Public surface:

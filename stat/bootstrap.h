@@ -37,7 +37,7 @@
 ///   Statistic θ̂* = s(X*)
 ///   Quantile: R-7 / type-7, idx = p*(n-1) linear interpolation
 ///   Interval: percentile / basic (bca is a shift approximation, not Efron BCa, no z₀/a)
-///   seed: seed = 0 means "fresh lib::seed() stream" (library-wide convention); _par derives each block from
+///   seed: 0 = fresh lib::seed() stream (library-wide convention); _par derives each block from
 ///         base ^ mix64(blk+1) (block number, not a global-round discard), so
 ///         bitwise identity with the serial stream needs one block plus the
 ///         correspondingly derived seed.

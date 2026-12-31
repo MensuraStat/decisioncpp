@@ -17,6 +17,7 @@
 #include "thread_runner.h"
 #include "tools.h"
 #include "xoshiro256pp.h"
+#include "tile.h"
 
 /// @note get_all_ref() returns a zero-copy borrowed view (std::span<const T>).
 ///       Valid until the next generate()/generate_into() or destruction.
@@ -24,11 +25,16 @@
 ///       concurrently with a generate() still needs caller-side synchronisation.
 ///       get_result() additionally carries the (μ, σ) used by the last generate(),
 ///       so pdf/cdf/quantile can be evaluated without re-deriving the distribution.
-/// @note Reproducibility contract (parallel):
-///       Block k uses blk_seed = seed ^ mix64(k + 1)  (lib::derive_seed), depends ONLY on k.
-///       Grouping is fixed-size chunk; blocks are claimed by atomic fetch_add, never split by W.
-///       => same (seed, total_count, chunk) reproduces bit-for-bit for every pool size W.
-///       Default seed is lib::seed() (non-deterministic); pass an explicit seed for reproducibility. /
+///  @note Reproducibility contract (parallel, tiled):
+///       Sample i (GLOBAL index) uses lib::spawn(seed, i) = gen_xoshiro256pp seeded
+///       by lib::seed_for(seed, i) = derive_seed(seed, i) = seed ^ mix64(i+1),
+///       resolved from tile.h; each sample is one independent stream, never a
+///       slice of one block stream. REPRODUCTION KEY = (seed, total_count):
+///       neither chunk nor W nor which worker claims a block is part of it --
+///       chunk / nblk / fetch_add only decide how indices are sliced and claimed,
+///       out_data[begin + k] is written at the GLOBAL index, and tile derive_seed
+///       never returns 0, so no fresh-stream fallback can fire mid-run.
+///       Same (seed, total_count) reproduces bit-for-bit for EVERY pool size W.
 
 namespace lib
 {
@@ -108,7 +114,7 @@ namespace lib
 
 				T* const out_data = out.data();
 				auto next = std::make_shared<std::atomic<size_t>>(0);
-				const uint64_t base_seed = seed_;
+				const uint64_t base_seed = seed_ == 0 ? lib::seed() : seed_;
 				const size_t total = total_count;
 				const size_t ck = chunk;
 
@@ -123,11 +129,12 @@ namespace lib
 								if (blk >= nblk) { break; }
 								const size_t begin = blk * ck;
 								const size_t cnt = std::min(ck, total - begin);
-								auto rng = lib::gen_xoshiro256pp<uint64_t>(
-									lib::derive_seed(base_seed, static_cast<uint64_t>(blk)));
+								
 								for (size_t k = 0; k < cnt; ++k)
 								{
-									out_data[begin + k] = nor.sample(rng);
+									const size_t g = begin + k;
+									auto rng = lib::spawn(base_seed, g);
+									out_data[g] = nor.sample(rng);
 								}
 							}
 						}

@@ -14,7 +14,7 @@ namespace lib
     {
         // =====================================================================
         // regression_bootstrap<T> -- row bootstrap, one QR per replicate.
-        //   raw seed (0 = fresh lib::seed() stream), mulhi64 indexing (unbiased, no rejection),
+        //    raw seed (0 = fresh lib::seed() stream, library-wide convention), mulhi64 indexing (unbiased, no rejection),
         //   all non-finite / rank-deficient replicates counted in coeff_result::failed./
         // =====================================================================
         template <lib::is_float_point T = double>

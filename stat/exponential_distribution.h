@@ -30,7 +30,7 @@ namespace lib
 				   { throw  std::invalid_argument("lambda must be finite and positive");}
 			}
 
-			T lamdba() const noexcept { return lambda_; }
+			T lambda() const noexcept { return lambda_; }
 			T mean() const noexcept { return T(1) / lambda_; }
 			T var()  const noexcept { return T(1) / (lambda_ * lambda_); }
 			T sd()   const noexcept { return T(1) / lambda_; }

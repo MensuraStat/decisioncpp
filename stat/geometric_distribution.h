@@ -47,10 +47,17 @@ namespace lib
 				{
 					throw std::invalid_argument("u must be in [0,1)");
 				}
-				size_t k = 0;
+				const T t = std::log1p(-u) / lq_;
+				if (!std::isfinite(t) || t > static_cast<T>(std::numeric_limits<size_t>::max()))
+				{
+					throw std::overflow_error("geometric quantile: inverse CDF out of size_t range");
+				}
+				size_t k = (t > T(1)) ? static_cast<size_t>(std::ceil(t - T(1))) : size_t(0);
+				while (k > 0 && !(cdf(k - 1) < u)) { --k; }
 				while (cdf(k) < u) { ++k; }
 				return k;
 			}
+
 			T log_likelihood(const std::vector<std::size_t>& k) const 
 			{
 				T s = T(0);

@@ -21,7 +21,7 @@
 ///     - score() returns d(ell_concentrated)/dBETA = X' diag(w)(y-XB)/sigma2
 ///       (each weight applied ONCE), ridge subtracts 2*lambda*beta (free intercept).
 ///     - AIC/BIC count parameters as p + 1 (BETA plus sigma2).
-///     - seed = 0 means "fresh lib::seed() stream" (library-wide convention).
+///      0 = fresh lib::seed() stream (library-wide convention).
 
 #include <vector>
 #include <cmath>

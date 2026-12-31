@@ -17,14 +17,16 @@
 #include "thread_runner.h"
 #include "tools.h"
 #include "xoshiro256pp.h"
-
+#include "tile.h"
 /// linear_regression_par.h -- parallel row-bootstrap OLS / WLS / Ridge
 ///
 /// @note Contract (aligned with bootstrap_par.h):
-///   - Block i uses blk_seed = base ^ mix64(blk + 1); depends ONLY on blk, never on W.
-///     Same (seed, B, nblk) reproduces bit-for-bit for every W. nblk==1 with base =
-///     seed^mix64(1) is the raw-seed golden path.
-///   - seed = 0 means "fresh lib::seed() stream" (library-wide convention).
+///   - Replicate r (GLOBAL index begin+b) uses lib::spawn(base, r), seeded by
+///     seed_for(base, r) = derive_seed(base, r). Same (seed, B) reproduces
+///     bit-for-bit for every W, nblk and chunk; chunk only decides claim width.
+///   - 0 = fresh lib::seed() stream (library-wide convention); explicit non-zero
+///     seed for reproducibility. generate/fit_bootstrap forward to run(), so the
+///     guard lives once at base.
 ///   - Blocks claimed by atomic fetch_add, no static B/W split.
 ///   - Failed / non-finite replicates are NaN in flat_; result::failed() counts
 ///     the NaN entries (= failed rows * p), not the number of failed rows.
@@ -121,7 +123,7 @@ namespace lib
 
                 const size_t chunk = chunk_for(n, p);
                 const size_t nblk = (B + chunk - 1) / chunk;
-                const uint64_t base = seed;
+                const uint64_t base = seed == 0 ? lib::seed() : seed;
                 auto next = std::make_shared<std::atomic<size_t>>(0);
                 T* const out = flat_.data();
                 const size_t nrows = n, ncols = p;
@@ -135,14 +137,12 @@ namespace lib
                             {
                                 const size_t blk = next->fetch_add(1, std::memory_order_relaxed);
                                 if (blk >= nblk) break;
-                                const uint64_t blk_seed = base ^ lib::mix64(static_cast<uint64_t>(blk) + 1);
-                                lib::gen_xoshiro256pp<uint64_t> rng;
-                                rng.reseed(blk_seed != 0 ? blk_seed : lib::seed());
 
                                 const size_t begin = blk * chunk;
                                 const size_t cnt = std::min(chunk, B - begin);
                                 for (size_t b = 0; b < cnt; ++b)
                                 {
+                                    auto rng = lib::spawn(base, begin + b);
                                     T* const dst = out + (begin + b) * ncols;
                                     try
                                     {
@@ -190,7 +190,8 @@ namespace lib
             }
 
             template <class Span>
-                requires requires(Span s) {
+                requires requires(Span s)
+            {
                     { s.data() } -> std::convertible_to<T*>;
                     { s.size() } -> std::convertible_to<size_t>;
             }
@@ -201,8 +202,8 @@ namespace lib
                 const size_t p = X.cols();
                 if (p == 0 || out.size() % p != 0)
                     throw std::invalid_argument("fit_bootstrap: out.size() must be a multiple of p");
-                run(X, y, out.size() / p, seed, w, lambda, alpha, has_intercept);
-                std::copy(flat_.begin(), flat_.end(), out.data());
+                auto v = run(X, y, out.size() / p, seed, w, lambda, alpha, has_intercept);
+                std::copy(v.begin(), v.end(), out.data());
             }
 
             std::span<const T> get_all_ref() const noexcept

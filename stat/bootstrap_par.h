@@ -11,10 +11,12 @@
 #include <algorithm>
 #include <cstddef>
 #include <thread>
+
 #include "bootstrap.h"
 #include "bootstrap_model.h"
 #include "tools.h"
 #include "thread_runner.h"
+#include "tile.h"
 
 /// @note** Contract (golden / CI judgment, not relying on caller to remember)
 ///  1) Pool: Owns a std::shared_ptr<lib::thread_runner>. Default construction
@@ -40,13 +42,21 @@
 ///  3) Worker does not capture this: own / flat / view / atomic are all held by value via shared_ptr.
 ///     run_pipeline returns the produced batch BY VALUE; fit() consumes that return,
 ///     never a lock-free re-read of the shared flat_ slot. Worker state dies on return.
-///  4) Seed: Block k uses base_seed ^ mix64(k+1) to derive (based on block number, not global round),
-///     not using rng_discard. Same (seed, CHUNK, range) reproduces bit-for-bit for EVERY pool size W;
-///     W only decides which worker claims a block, never the block's seed or contents.
-///     Bit-for-bit identical to "single-thread running rounds directly" only when range <= CHUNK
-///     (single block): each block re-seeds from the base instead of continuing one global stream.
-///     seed == 0 draws a fresh lib::seed() stream (changes on every call); for
-///     reproducibility, the caller must explicitly pass a non-zero seed.
+///  4) Seed: round i (GLOBAL resample index, not block number) uses
+///     lib::seed_for(base, i) = derive_seed(base, i) = base ^ mix64(i+1),
+///     resolved from tile.h; each round re-seeds independently, never using
+///     rng_discard and never continuing one global stream. REPRODUCTION KEY =
+///     (seed, range): neither CHUNK nor W nor which worker claims a block is
+///     part of it -- they only decide how rounds are sliced and claimed.
+///     flat_data[round] is written at the global index, so changing CHUNK
+///     re-slices tasks without re-numbering any round. tile's derive_seed
+///     never returns 0, so rng_reseed's fresh-stream fallback is unreachable.
+///     Bit-for-bit identical to "single-thread running rounds directly" ONLY
+///     when range == 1 (one independent round); otherwise the two are
+///     different deterministic streams by design.
+///     0 = fresh lib::seed() stream (library-wide convention, changes on every
+///     call); explicit non-zero seed for reproducibility. run_pipeline AND
+///     fit_with_impl both resolve 0 at entry, before any round derivation.
 ///  5) Data: Blocks only slice "round intervals"; each round redraws with replacement from the full sample view, never slicing sub-spans
 ///     (otherwise n in pick_dist(0, n-1) inside math::bootstrap::incoming would drift).
 ///  6) Exceptions: Not swallowed. thread_runner::wait_all() rethrows the first task exception in submission order,
@@ -128,7 +138,11 @@ namespace lib
                 if (this != &o) h_ = o.h_ ? o.h_->clone() : nullptr;
                 return *this;
             }
-            T operator()(const T* p, size_t n) const { return h_->call(p, n); }
+            T operator()(const T* p, size_t n) const
+            {
+                if (!h_) { throw std::logic_error("stat_callback: empty callback invoked"); }
+                return h_->call(p, n);
+            }
             explicit operator bool() const noexcept { return static_cast<bool>(h_); }
         };
 
@@ -170,7 +184,7 @@ namespace lib
                 auto cb = std::make_shared<stat_callback<T>>(std::forward<Fn>(fn));
                 const size_t data_size = own->size();
                 const size_t rounds = range;
-                const uint64_t bseed = seed;
+                const uint64_t bseed = seed == 0 ? lib::seed() : seed;
                 T* const flat_data = flat->data();
 
                 for (size_t w = 0; w < W; ++w)
@@ -186,10 +200,14 @@ namespace lib
                                 const size_t begin = blk * chunk;
                                 const size_t cnt = std::min<size_t>(chunk, rounds - begin);
                                 one.reset();
-                                one.rng_reseed(bseed ^ lib::mix64(static_cast<uint64_t>(blk) + 1));
-                                one.incoming(view, cnt, *cb);
-                                const auto& part = one.get_all();
-                                std::copy_n(part.data(), part.size(), flat_data + begin);
+                                for (size_t j = 0; j < cnt; ++j)
+                                {
+                                    const size_t round = begin + j;
+                                    one.rng_reseed(lib::seed_for(bseed, round));
+                                    one.incoming(view, 1, *cb);
+                                    flat_data[round] = one.get_all()[0];
+                                    one.reset();
+                                }
                             }
                         }
                     );
@@ -350,10 +368,11 @@ namespace lib
                 auto next = std::make_shared<std::atomic<size_t>>(0);
                 auto cb = std::make_shared<stat_callback<T>>(std::forward<Stat>(fn));
                 T* const flat_data = flat->data();
+                const uint64_t bseed = seed == 0 ? lib::seed() : seed;
                 D copy_dist{ dist };
                 for (size_t w = 0; w < W; ++w)
                 {
-                    runner_->submit([flat, next, cb, n, B, seed, nblk, flat_data, copy_dist, chunk]
+                    runner_->submit([flat, next, cb, n, B, bseed, nblk, flat_data, copy_dist, chunk]
                         {
                             lib::math::bootstrap<T> one(chunk);
                             for (;;)
@@ -363,10 +382,14 @@ namespace lib
                                 const size_t begin = blk * chunk;
                                 const size_t cnt = std::min<size_t>(chunk, B - begin);
                                 one.reset();
-                                one.rng_reseed(seed ^ lib::mix64(static_cast<uint64_t>(blk) + 1));
-                                one.incoming(copy_dist, cnt, *cb, n);
-                                const auto& part = one.get_all();
-                                std::copy_n(part.data(), part.size(), flat_data + begin);
+                                for (size_t j = 0; j < cnt; ++j)
+                                {
+                                    const size_t round = begin + j;
+                                    one.rng_reseed(lib::seed_for(bseed, round));
+                                    one.incoming(copy_dist, 1, *cb, n);
+                                    flat_data[round] = one.get_all()[0];
+                                    one.reset();
+                                }
                             }
                         }
                     );

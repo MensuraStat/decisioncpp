@@ -72,8 +72,8 @@
 ///            log_pi_theta_callable() to mcmc::run(log_pi, x0); returns mcmc_result<T>.
 ///            cfg.sigma = RW step in THETA space (NOT lambda space); cfg.seed == 0
 ///            draws a fresh lib::seed() stream (clock ns + thread id + stack addr)
-///            via mcmc's ctor -- pass an explicit non-zero seed for reproducibility.
-///            This is the library-wide 0 = random-stream convention, not a rejection.
+///            via mcmc's ctor -- 0 = fresh lib::seed() stream (library-wide
+///            convention), not a rejection. Explicit non-zero seed to reproduce.
 ///            x0 must give a FINITE lp_x: mcmc::run calls check_isinf_or_isnan(lp_x)
 ///            at start; -Inf is a valid REJECT only for candidate lp_y inside the loop.
 ///            {0} means lambda=1. Kernel is stack-local, no chain state in this object.

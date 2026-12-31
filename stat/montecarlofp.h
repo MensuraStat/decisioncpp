@@ -39,9 +39,9 @@ namespace lib
         class montecarlofp
         {
         public:
-            explicit montecarlofp(uint64_t s = lib::seed()) : rng_(s) {}
+            explicit montecarlofp(uint64_t s = lib::seed()) : rng_(s == 0 ? lib::seed() : s) {}
 
-            void rng_reseed(uint64_t s) { rng_.reseed(s); }
+            void rng_reseed(uint64_t s) { rng_.reseed(s == 0 ? lib::seed() : s); }
             uint64_t rng_state() const { return rng_.state(); }
 
             // ===================== old Fn trio: unchanged =====================

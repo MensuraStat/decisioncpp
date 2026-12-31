@@ -18,14 +18,10 @@ namespace lib
 		template <lib::is_float_point T = double>
 		class bayesian
 		{
-			size_t W_;
-			size_t m_;
-			std::uint64_t seed_;
-
 			lib::math::bayesian<T> model_;
 			lib::threadpool::mcmc<T> run_mcmc;
 		public:
-			explicit bayesian(const lib::math::bayesian<T>& model,
+			bayesian(const lib::math::bayesian<T>& model,
 				const lib::math::mcmcconfig<T>& cfg, size_t m,
 				size_t W, std::uint64_t base_seed) :
 				model_(model), run_mcmc(cfg, m, W, base_seed)

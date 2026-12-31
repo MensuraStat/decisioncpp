@@ -23,8 +23,8 @@
 ///   => same (base_seed, m, cfg) reproduces the ONE set of diagnostics bit-for-bit
 ///      for EVERY pool size W. No chunk, no second block semantics, no W in any computation path
 ///   cfg.seed is IGNORED (set to 0 here); base_seed == 0 draws a fresh lib::seed()
-///   stream (clock + thread id + stack). Pass an explicit non-zero base_seed for
-///   reproducibility -- the library-wide 0 = random-stream convention applies here too.
+///   stream (clock + thread id + stack). 0 = fresh lib::seed() stream
+///   (library-wide convention); explicit non-zero base_seed for reproducibility.
 ///   run_chains / run_chains_from fill internal slots and return void: no result
 ///   struct, no mcmc_result<T>, no per-chain array is ever delivered. mcmc_result<T>
 ///   is consumed in-place inside the worker (axis(0) + accept_rate only).

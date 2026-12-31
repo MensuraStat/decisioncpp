@@ -36,8 +36,8 @@ namespace lib
 		seed_ ^= static_cast<uint64_t>(std::time(nullptr));
 		auto now = std::chrono::high_resolution_clock::now();
 		seed_ ^= static_cast<uint64_t>(
-			std::chrono::duration_cast<std::chrono::nanoseconds>(
-				now.time_since_epoch()).count());
+			std::chrono::duration_cast<std::chrono::nanoseconds>
+			(now.time_since_epoch()).count());
 
 		static thread_local uint64_t tl_counter = 0;
 		seed_ ^= ++tl_counter;
@@ -123,7 +123,7 @@ namespace lib
 
 		double uniform01()
 		{
-			return (next() >> 11) * (1.0L / (1ULL << 53));
+			return static_cast<double>(next() >> 11) * (1.0 / (1ULL << 53));
 		}
 	};
 
@@ -167,6 +167,7 @@ namespace lib
 
 	inline uint64_t derive_seed(uint64_t master, uint64_t id) noexcept
 	{
-		return master ^ mix64(id + 1);
+		const uint64_t s = master ^ mix64(id + 1);
+		return s ? s : 0x9e3779b97f4a7c15ULL;
 	}
 }

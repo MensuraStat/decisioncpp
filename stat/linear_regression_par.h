@@ -110,37 +110,43 @@ namespace lib
                 const size_t n = X.rows(), p = X.cols();
 
                 std::lock_guard<std::mutex> sl(submit_mtx_);
-                const size_t W = work.pool_size();
-                if (W == 0) throw std::runtime_error("thread pool is stopped");
-
-                full_ = math_model::fit(X, y, w, lambda, has_intercept);
-                // w = {} is a temporary: never store its address, always copy.
-                X_ = std::make_shared<const lib::math::matrix<T>>(X);
-                y_ = std::make_shared<const std::vector<T>>(y);
-                w_ = std::make_shared<const std::vector<T>>(w);
-                lambda_ = lambda; alpha_ = alpha; has_intercept_ = has_intercept;
-                B_ = B; p_ = p; seed_ = seed;
-                flat_.assign(B * p, std::numeric_limits<T>::quiet_NaN());
+                const size_t pool = work.pool_size();
+                if (pool == 0) throw std::runtime_error("thread pool is stopped");
 
                 const size_t chunk = chunk_for(n, p);
                 const size_t nblk = (B + chunk - 1) / chunk;
+                const size_t W = std::max<size_t>(1, std::min(pool, nblk)); 
+
+                full_ = math_model::fit(X, y, w, lambda, has_intercept);
+                auto Xc = std::make_shared<const lib::math::matrix<T>>(X);
+                auto yc = std::make_shared<const std::vector<T>>(y);
+                auto wc = std::make_shared<const std::vector<T>>(w);
+                X_ = Xc; y_ = yc; w_ = wc;
+                lambda_ = lambda; alpha_ = alpha; has_intercept_ = has_intercept;
+                B_ = B; p_ = p; seed_ = seed;
+
                 const uint64_t base = seed == 0 ? lib::seed() : seed;
                 auto next = std::make_shared<std::atomic<size_t>>(0);
-                T* const out = flat_.data();
-                const size_t nrows = n, ncols = p;
+                auto out_buf = std::make_shared<std::vector<T>>(
+                    B * p, std::numeric_limits<T>::quiet_NaN()); 
+                const size_t nrows = n, ncols = p, Bv = B, ck = chunk, nb = nblk;
+                const T lam = lambda;
+                const bool hi = has_intercept;
 
                 for (size_t i = 0; i < W; ++i)
                 {
-                    work.submit([=, this]
+                    work.submit([Xc, yc, wc, next, out_buf,
+                        nrows, ncols, Bv, ck, nb, base, lam, hi]
                         {
+                            T* const out = out_buf->data();
                             std::vector<size_t> idx(nrows);
                             for (;;)
                             {
                                 const size_t blk = next->fetch_add(1, std::memory_order_relaxed);
-                                if (blk >= nblk) break;
+                                if (blk >= nb) break;
 
-                                const size_t begin = blk * chunk;
-                                const size_t cnt = std::min(chunk, B - begin);
+                                const size_t begin = blk * ck;
+                                const size_t cnt = std::min(ck, Bv - begin);
                                 for (size_t b = 0; b < cnt; ++b)
                                 {
                                     auto rng = lib::spawn(base, begin + b);
@@ -152,27 +158,25 @@ namespace lib
                                                 lib::mulhi64(rng.get_number(), static_cast<uint64_t>(nrows)));
                                         lib::math::matrix<T> Xb(nrows, ncols);
                                         std::vector<T> yb(nrows), wb;
-                                        if (!w_->empty()) wb.resize(nrows);
+                                        if (!wc->empty()) wb.resize(nrows);
                                         for (size_t k = 0; k < nrows; ++k)
                                         {
-                                            yb[k] = (*y_)[idx[k]];
-                                            if (!w_->empty()) wb[k] = (*w_)[idx[k]];
-                                            for (size_t j = 0; j < ncols; ++j) Xb(k, j) = (*X_)(idx[k], j);
+                                            yb[k] = (*yc)[idx[k]];
+                                            if (!wc->empty()) wb[k] = (*wc)[idx[k]];
+                                            for (size_t j = 0; j < ncols; ++j)
+                                                Xb(k, j) = (*Xc)(idx[k], j);
                                         }
-                                        const auto bb = math_model::fit(Xb, yb, wb, lambda_, has_intercept_).beta;
+                                        const auto bb = math_model::fit(Xb, yb, wb, lam, hi).beta;
                                         bool ok = bb.size() == ncols;
                                         for (size_t j = 0; ok && j < ncols; ++j)
                                             ok = std::isfinite(bb[j]);
                                         for (size_t j = 0; j < ncols; ++j)
                                             dst[j] = ok ? bb[j] : std::numeric_limits<T>::quiet_NaN();
                                     }
-                                    catch (const std::exception&)
-                                    {
-                                        for (size_t j = 0; j < ncols; ++j) dst[j] = std::numeric_limits<T>::quiet_NaN();
-                                    }
                                     catch (...)
                                     {
-                                        for (size_t j = 0; j < ncols; ++j) dst[j] = std::numeric_limits<T>::quiet_NaN();
+                                        for (size_t j = 0; j < ncols; ++j)
+                                            dst[j] = std::numeric_limits<T>::quiet_NaN();
                                     }
                                 }
                             }
@@ -180,6 +184,7 @@ namespace lib
                     );
                 }
                 work.wait_all();
+                flat_ = std::move(*out_buf); 
                 return flat_;
             }
 

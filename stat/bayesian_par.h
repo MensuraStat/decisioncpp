@@ -24,10 +24,8 @@ namespace lib
 			bayesian(const lib::math::bayesian<T>& model,
 				const lib::math::mcmcconfig<T>& cfg, size_t m,
 				size_t W, std::uint64_t base_seed) :
-				model_(model), run_mcmc(cfg, m, W, base_seed)
-			{
-				if (m < 2) { throw std::invalid_argument("bayesian_par: m must be >= 2"); }
-			}
+				model_(model), run_mcmc(cfg, m, W, base_seed){}
+
 			void run_chains(const std::vector<T>& x0)
 			{
 				if (x0.empty()) { throw std::invalid_argument("error : x0 empty."); }
@@ -54,15 +52,14 @@ namespace lib
 			T accept_rate(size_t j) const { return run_mcmc.accept_rate(j); }
 			T mean_mc() const { return run_mcmc.mean_mc(); }
 			T mcse()    const { return run_mcmc.mcse(); }
-			T mcse_lambda() const { return run_mcmc.mcse(); }   // alias matching bayesian.h field
+			T mcse_lambda() const { return run_mcmc.mcse(); }
 			size_t n_chains() const noexcept { return run_mcmc.n_chains(); }
 			size_t n_rows()   const noexcept { return run_mcmc.n_rows(); }
 			std::vector<T> axis(size_t d) const { return run_mcmc.axis(d); }
 
-			// Mirror of lib::math::bayesian<T>::posterior_summary, so serial and
-			// parallel summaries can be placed side by side with the same field names.
-			// mcse_lambda is the lambda-space quantity (== mcse()); mcse_theta is NOT
-			// defined here because the parallel side has no theta-space ESS report.
+			// Companion of lib::math::bayesian<T>::posterior_summary (NOT a field-for-field
+           // mirror: serial has chain/ess_/mcse_theta, parallel has theta/ess_total/rhat,
+           // and theta here is the m-chain pooled draw array, not one chain).
 			struct posterior_summary
 			{
 				std::vector<T> theta;

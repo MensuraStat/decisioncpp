@@ -153,7 +153,7 @@ namespace lib
 				return flat_;
 			}
 
-			~mcmc() { work.kill(); }
+			~mcmc() = default;
 
 			mcmc(const mcmc&) = delete;
 			mcmc& operator=(const mcmc&) = delete;

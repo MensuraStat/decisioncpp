@@ -43,9 +43,13 @@
 //     or worker.
 //   - run_until's inner chunking depends on LOGICAL ROUNDS only, NEVER on
 //     pool_size(). rseed = base ^ mix64(round+1) is a round BASE, not a block
-//     seed: run_impl derives each global index via spawn(base, lo+j), so neither
-//     W nor chunk re-numbers anything. REPRODUCTION KEY = (seed, paths) for
-//     a fixed payoff / model / cfg.
+//     seed: run_impl derives each global index via spawn(base, lo+j), so W
+//     never re-numbers anything. NOTE the two meanings of "chunk" differ:
+//     run()'s chunk is pure scheduling (not in the reproduction key), while
+//     run_until's chunk is the ADAPTIVE ROUND LENGTH and changes rseed rotation
+//     and the stopping point. REPRODUCTION KEY = (seed, paths) for run();
+//     (seed, paths, chunk, min_paths, rel_eps, abs_eps, z) for run_until(),
+//     for a fixed payoff / model / cfg.
 //   Reproducibility: bit-level identity covers price / se / ci / paths /
 //     converged / m2.
 //      elapsed_ms (mcfp_result::elapsed_ms) is wall-clock and informational only.
@@ -67,8 +71,8 @@ namespace lib
         public:
             static constexpr std::size_t default_chunk = 4096;
 
-            explicit montecarlofp(std::size_t n = std::thread::hardware_concurrency() ,uint64_t __seed = lib::seed())
-                : work_(n == 0 ? 1 : n), seed_(__seed == 0 ? lib::seed() : __seed)
+            explicit montecarlofp(std::size_t n = std::thread::hardware_concurrency(), uint64_t seed_arg = lib::seed())
+                : work_(n == 0 ? 1 : n), seed_(seed_arg == 0 ? lib::seed() : seed_arg) 
             {
                 work_.start();
             }

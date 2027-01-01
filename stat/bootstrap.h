@@ -267,23 +267,30 @@ namespace lib
                 // Real Efron BCa. acceleration a is the caller's JACKKNIFE estimate
                 // on the original sample (not available in this report object).
                 // z0 and the alpha-adjustment are computed here; Phi/Phi^-1 use
-                // erfc + 200-step bisection (exact to bisection tolerance, NOT
-                // algebraically exact -- same declared standard as bayesian::quantile).
+                // erfc + 200-step bisection on an adaptively expanded bracket
+                // (no fixed [-12,12] saturation -- z0 = +/-inf is an OBSERVABLE
+                // domain error, not a silently saturated -12).
                 std::pair<T, T> bca_interval(T theta_hat, T acceleration, T alpha) const
                 {
                     if (sorted.empty()) { return { NAN, NAN }; }
                     const auto phi = [](T z) { return T(0.5) * std::erfc(-z / std::sqrt(T(2))); };
                     const auto phi_inv = [&phi](T p)
-                    {
-                        T lo = T(-12), hi = T(12);
-                        for (int i = 0; i < 200; ++i)
                         {
-                            const T m = (lo + hi) * T(0.5);
-                            if (phi(m) < p) { lo = m; }
-                            else { hi = m; }
-                        }
-                        return (lo + hi) * T(0.5);
-                    };
+                            if (!(p > T(0)) || !(p < T(1)))
+                            {
+                                throw std::domain_error("bca_interval: phi_inv argument must be in (0,1)");
+                            }
+                            T lo = T(-1), hi = T(1);
+                            for (int g = 0; g < 64 && phi(lo) > p; ++g) { lo *= T(2); }
+                            for (int g = 0; g < 64 && phi(hi) < p; ++g) { hi *= T(2); }
+                            for (int i = 0; i < 200; ++i)
+                            {
+                                const T m = (lo + hi) * T(0.5);
+                                if (phi(m) < p) { lo = m; }
+                                else { hi = m; }
+                            }
+                            return (lo + hi) * T(0.5);
+                        };
                     const size_t less = static_cast<size_t>(
                         std::lower_bound(sorted.begin(), sorted.end(), theta_hat) - sorted.begin());
                     const T z0 = phi_inv(T(less) / T(sorted.size()));

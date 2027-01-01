@@ -9,8 +9,16 @@
 #include "xoshiro256pp.h"
 #include "welford.h"
 
-/// Reference distribution
-/// Reference distribution implementation
+/// @note Exponential(rate lambda), support x >= 0.
+///   log_pdf = log(lambda) - lambda*x ; log_cdf = log(-expm1(-lambda*x)) ;
+///   log_sf  = -lambda*x ; quantile = -log1p(-q)/lambda ; E = sd = 1/lambda.
+///   aic/bic take k = number of free parameters (default 1 = lambda), the same
+///   slot as normal's `k` and poisson's `params`.
+///   sample uses the inverse CDF with u = 1 - uniform01(). BOTH endpoints are
+///   REJECTED and redrawn: u == 1 gives -log(1) = -0.0, u == 0 gives +Inf
+///   (reachable for T=float when the cast rounds uniform01() to 1). Redrawing
+///   instead of returning a fabricated 0 keeps the distribution free of atoms.
+///   fit() is the MLE lambda = 1/mean(x), via welford online variance.
 
 namespace lib
 {
@@ -77,7 +85,8 @@ namespace lib
 			template <lib::is_unsigned SeedT = std::uint64_t>
 			T sample(lib::gen_xoshiro256pp<SeedT>& rng) const
 			{
-				const T u = T(1) - static_cast<T>(rng.uniform01());
+				T u;
+				do { u = T(1) - static_cast<T>(rng.uniform01()); } while (!(u > T(0)) || !(u < T(1)));
 				return -std::log(u) / lambda_;
 			}
 			static exponential_distribution fit(const std::vector<T>& x)

@@ -111,10 +111,7 @@ namespace lib
 			static T ninf() { return -std::numeric_limits<T>::infinity(); }
 			static T eps4() { return std::numeric_limits<T>::epsilon() * T(4); }
 
-			// ---- regularized incomplete gamma, private machinery for the six ----
-			// Three paths + convergence flags; dispatch in gamma_pq below.
-			// Thresholds, eps and failure policy are documented in the @note above.
-			static T gamma_p_series(T a, T x)
+			static T gamma_p_series_log(T a, T x)
 			{
 				T sum = T(1) / a, del = sum, ap = a;
 				const int limit = static_cast<int>(T(20) * std::sqrt(a)) + 1000;
@@ -130,9 +127,15 @@ namespace lib
 				{
 					throw std::domain_error("bayesian: gamma_p_series did not converge");
 				}
-				return sum * std::exp(-x + a * std::log(x) - std::lgamma(a));
+				const T front = -x + a * std::log(x) - std::lgamma(a);
+				return front + std::log(sum);
 			}
-			static T gamma_q_cf(T a, T x)
+
+			static T gamma_p_series(T a, T x)
+			{
+				return std::exp(gamma_p_series_log(a, x));
+			}
+			static T gamma_q_cf_log(T a, T x)
 			{
 				const T tiny = std::numeric_limits<T>::min();
 				T b = x + T(1) - a;
@@ -156,7 +159,15 @@ namespace lib
 				{
 					throw std::domain_error("bayesian: gamma_q_cf did not converge");
 				}
-				return std::exp(-x + a * std::log(x) - std::lgamma(a)) * h;
+				if (!(h > T(0)))
+				{
+					throw std::domain_error("bayesian: gamma_q_cf produced a non-positive h");
+				}
+				return -x + a * std::log(x) - std::lgamma(a) + std::log(h);
+			}
+			static T gamma_q_cf(T a, T x)
+			{
+				return std::exp(gamma_q_cf_log(a, x));
 			}
 			static constexpr int GLN = 48;
 			static constexpr T GLX[GLN] = {
@@ -270,6 +281,31 @@ namespace lib
 
 			static T gamma_p(T a, T x) { return gamma_pq(a, x).first; }
 			static T gamma_q(T a, T x) { return gamma_pq(a, x).second; }
+			// Log-domain counterpart of gamma_pq. Same three dispatch paths,
+            // but the two non-central branches return front + log(series/CF)
+            // instead of exp(front) * (series/CF); the complementary tail is
+            // recovered with log1p(-exp(...)) so no P/Q is ever formed before
+           // its logarithm is taken. Q in the central branch is still computed
+           // DIRECTLY from the complementary integral, never as 1 - P.
+			static std::pair<T, T> gamma_log_pq(T a, T x)
+			{
+				if (!(x > T(0))) { return { ninf(), T(0) }; }
+				if (!std::isfinite(x)) { return { T(0), ninf() }; }
+				if (a >= T(1000) && std::fabs(x - a) <= T(4) * std::sqrt(a))
+				{
+					const auto pq = pq_asympt(a, x);
+					return { std::log(pq.first), std::log(pq.second) };
+				}
+				if (x < a + T(1))
+				{
+					const T lp = gamma_p_series_log(a, x);
+					const T pp = std::exp(lp);
+					return { lp, pp > T(0) ? (pp < T(1) ? std::log1p(-pp) : ninf()) : T(0) };
+				}
+				const T lq = gamma_q_cf_log(a, x);
+				const T qq = std::exp(lq);
+				return { qq > T(0) ? (qq < T(1) ? std::log1p(-qq) : ninf()) : T(0), lq };
+			}
 
 		public:
 			bayesian(T alpha, T beta) : alpha_(alpha),
@@ -403,7 +439,7 @@ namespace lib
 			{
 				if (!std::isfinite(lambda)) return lambda > T(0) ? T(0) : ninf();
 				if (!(lambda > T(0))) return ninf();
-				return std::log(gamma_p(shape(), rate() * lambda));
+				return gamma_log_pq(shape(), rate() * lambda).first;
 			}
 			T cdf(T lambda) const { return std::exp(log_cdf(lambda)); }
 
@@ -411,7 +447,7 @@ namespace lib
 			{
 				if (!(lambda > T(0))) { return T(0); }         // Q(a,0)=1, true value
 				if (!std::isfinite(lambda)) { return ninf(); }
-				return std::log(gamma_q(shape(), rate() * lambda));
+				return gamma_log_pq(shape(), rate() * lambda).second;
 			}
 
 			T quantile(T p) const

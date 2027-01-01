@@ -19,7 +19,9 @@
 ///       it is not a likelihood term. For ridge it is computed on the augmented
 ///       (penalty-inclusive) design, so it is not comparable across lambdas.
 ///     - score() returns d(ell_concentrated)/dBETA = X' diag(w)(y-XB)/sigma2
-///       (each weight applied ONCE), ridge subtracts 2*lambda*beta (free intercept).
+///       (each weight applied ONCE), ridge subtracts 2lambdascale[j]^2*beta[j]
+///       (free intercept), where scale[j] is fit_ridge's column std-dev so the
+///       diagnostic matches the penalty actually fitted in the scaled space.
 ///     - AIC/BIC count parameters as p + 1 (BETA plus sigma2).
 ///      0 = fresh lib::seed() stream (library-wide convention).
 
@@ -61,6 +63,7 @@ namespace lib
                 T log_det_xtwx = T(0);      // 2*sum(log|diag(R)|) of the weighted design
                 T sw = T(0);                // sample size actually used (n or sum(w))
                 bool has_intercept = true;
+                std::vector<T> penalty_scale{};
             };
 
             ols_regression() = default;
@@ -227,7 +230,11 @@ namespace lib
                 {
                     g[j] /= param_.sigma2;
                     if (lambda > T(0) && !(param_.has_intercept && j == 0))
-                        g[j] -= T(2) * lambda * param_.beta[j];
+                    {
+                        const T sc = (param_.penalty_scale.size() == p)
+                            ? param_.penalty_scale[j] : T(1);
+                        g[j] -= T(2) * lambda * sc * sc * param_.beta[j];
+                    }
                 }
                 return g;
             }
@@ -258,6 +265,7 @@ namespace lib
                 {
                     T u1 = T(1) - static_cast<T>(rng.uniform01());
                     const T u2 = static_cast<T>(rng.uniform01());
+                    while (!(u1 > T(0)) || !(u1 < T(1))) { u1 = static_cast<T>(rng.uniform01()); }
                     const T z = std::sqrt(T(-2) * std::log(u1)) * std::cos(T(2) * PI * u2);
                     out[i] = mu[i] + sd * z;
                 }
@@ -313,7 +321,8 @@ namespace lib
                 {
                     log_det += T(2) * std::log(q.rdiag[j] * scale[j]);
                 }
-                return parameter{ std::move(q.beta), sane_variance(y, rss_w / sw), log_det, sw, has_intercept };
+                return parameter{ std::move(q.beta), sane_variance(y, rss_w / sw),
+                          log_det, sw, has_intercept, std::move(scale) };
             }
             static std::vector<T> raw_predict(const matrix<T>& X, const std::vector<T>& beta)
             {

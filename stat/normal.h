@@ -18,8 +18,15 @@
 ///  log f(x) = −(x−μ)² / (2σ²) − ln σ − ½ln(2π)
 ///  Z = √(−2 ln U₁) · cos(2π U₂)
 ///  X = μ + σZ    *
-/// ///  U₁ is taken as 1 − uniform01() (so U₁ ∈ (0,1], ln U₁ finite even when
-///  uniform01() returns 0 — that draw yields U₁=1 and z=0).  *
+///  U₁ is taken as 1 − uniform01() (mirrored grid), then BOTH endpoints are
+///  REJECTED and u₁ redrawn from uniform01() until u₁ ∈ (0,1), so ln U₁ stays
+///  finite: no z=0 midpoint collapse, no +Inf. Only the ~2^-53 (or ~2^-25 for
+///  T=float, where the cast can round uniform01() to 0 or 1) endpoint draw
+///  changes; every other draw keeps the historical stream.
+///  normal_model::sample uses the DIRECT uniform01() grid: both are valid
+///  Box-Muller maps but NOT the same deterministic stream. Aligning the two
+///  requires changing the INITIAL draw to uniform01() (stream-breaking: pair
+///  with regenerated golden files).  
 
 namespace lib
 {
@@ -110,12 +117,16 @@ namespace lib
 			{
 				T u1 = T(1) - static_cast<T>(rng.uniform01());
 				T u2 = static_cast<T>(rng.uniform01());
+				while (!(u1 > T(0)) || !(u1 < T(1)))
+				{
+					u1 = static_cast<T>(rng.uniform01());
+				}
 				T z = std::sqrt(static_cast<T>(-2.0) * std::log(u1)) * std::cos(static_cast<T>(2.0) * PI * u2);
 				return z * model_.get_stddev() + model_.get_mean();
 			}
 
 			template <lib::is_unsigned SeedT = uint64_t >
-			std::vector<T> sample(lib::gen_xoshiro256pp<SeedT>& rng, size_t n)
+			std::vector<T> sample(lib::gen_xoshiro256pp<SeedT>& rng, size_t n) const
 			{
 				std::vector<T> result;
 				result.reserve(n);

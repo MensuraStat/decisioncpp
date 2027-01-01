@@ -232,7 +232,7 @@ namespace lib
 			const T* end()   const noexcept { return flat_.data() + flat_.size(); }
 			const T& operator[](size_t i) const noexcept { return flat_[i]; }
 
-			~normal_distribution() { work.kill(); }
+			~normal_distribution() = default;
 			normal_distribution(const normal_distribution&) = delete;
 			normal_distribution& operator=(const normal_distribution&) = delete;
 		};

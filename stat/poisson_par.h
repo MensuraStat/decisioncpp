@@ -218,7 +218,7 @@ namespace lib
 			const T* end()   const noexcept { return flat_.data() + flat_.size(); }
 			const T& operator[](size_t i) const noexcept { return flat_[i]; }
 
-			~poisson_distribution() { work.kill(); }
+			~poisson_distribution() = default;
 			poisson_distribution(const poisson_distribution&) = delete;
 			poisson_distribution& operator=(const poisson_distribution&) = delete;
 		};

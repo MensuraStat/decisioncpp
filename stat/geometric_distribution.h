@@ -10,8 +10,14 @@
 #include "xoshiro256pp.h"
 #include "welford.h"
 
-/// Reference distribution
-/// Reference distribution implementation
+/// @note Geometric(p) on k = 0,1,2,... (failures before first success).
+///   log_pdf(k) = log(p) + k*log1p(-p) ; log_sf(k) = (k+1)*log1p(-p) ;
+///   log_cdf(k) = log(-expm1(log_sf(k))) ; cdf = exp(log_cdf).
+///   quantile(u) = ceil(log1p(-u)/log1p(-p) - 1) with an inverse-CDF repair
+///   loop, u in [0,1); sample(rng) = quantile(uniform01()).
+///   aic/bic take params = number of free parameters (default 1 = p), the same
+///   slot as normal's `k` / poisson's `params` / exponential's `k`.
+///   fit() is the MLE p = 1/(1+mean(k)), via welford online variance.
 
 namespace lib
 {

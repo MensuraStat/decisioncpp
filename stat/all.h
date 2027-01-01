@@ -17,7 +17,7 @@
 /// ||         - lib::'tools' is the basic utility function module of this library,                         ||
 /// ||             containing various general-purpose utility functions and concepts.                       ||       
 /// ||       * lib::math::'function' is the statistical achieve module of this library,                     ||
-/// ||             containing various statistical functions and models,dependency lib::'tools'              ||                                                                                       ||
+/// ||             containing various statistical functions and models,dependency lib::'tools'              ||     
 /// ||       * lib::threadpool::'function' is the parallel statistical achieve module of this library,      ||
 /// ||             implemented using lib::'tools' and lib::math::'function'                                 ||
 /// ||   - Add this header file or the header file below to implement the corresponding function.           ||

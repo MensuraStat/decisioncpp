@@ -209,6 +209,9 @@ namespace lib
             return autocov(s, 1) / v;
         }
 
+        // Geyer initial POSITIVE sequence only (pairs of consecutive lags);
+        // no initial monotone sequence, so noisy autocorrelation can inflate ESS.
+       // Declared, not implied; changing this changes every reported ESS/mcse.
         template <lib::is_float_point T = double>
         T ess(std::span<const T> s)
         {
@@ -236,11 +239,11 @@ namespace lib
         T rhat(std::span<const std::vector<T>> chains)
         {
             const size_t m = chains.size();
-            if (m < 2) return T(1);
+            if (m < 2) throw std::invalid_argument("mcmc: rhat needs at least 2 chains");
             size_t n = 0;
             for (auto& c : chains)
             {
-                if (c.size() < 2) { return T(1); }
+                if (c.size() < 2) { throw std::invalid_argument("mcmc: rhat needs chain length >= 2"); }
                 else if (c.size() < n || n == 0) { n = c.size(); }
             }
 

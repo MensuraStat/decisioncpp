@@ -36,7 +36,8 @@
 ///         on the ~2^-64 rejection tail (negligible, but the two paths are not identical code).
 ///   Statistic θ̂* = s(X*)
 ///   Quantile: R-7 / type-7, idx = p*(n-1) linear interpolation
-///   Interval: percentile / basic (bca is a shift approximation, not Efron BCa, no z₀/a)
+///   Interval: percentile / basic / bias_shift (a SHIFT approximation, NOT Efron BCa:
+///         no z0, no jackknife acceleration a). There is deliberately NO bca_interval.
 ///   seed: 0 = fresh lib::seed() stream (library-wide convention); _par derives each block from
 ///         base ^ mix64(blk+1) (block number, not a global-round discard), so
 ///         bitwise identity with the serial stream needs one block plus the
@@ -250,10 +251,50 @@ namespace lib
                     auto ci = confidence_interval(alpha);
                     return { ci.first - b, ci.second - b };
                 }
-                std::pair<T, T> bca_interval(T theta_hat, T alpha = 0.05) const
+                // NOT Efron BCa: bias_corrected_interval() subtracts the mean
+                // bias from BOTH percentile endpoints; no z0, no acceleration a.
+                // Named for what it does so callers cannot mistake it for BCa.
+                std::pair<T, T> bias_shift_interval(T theta_hat, T alpha = 0.05) const
                 {
                     return bias_corrected_interval(theta_hat, alpha);
                 }
+
+                // Real Efron BCa. acceleration a is the caller's JACKKNIFE estimate
+                // on the original sample (not available in this report object).
+                // z0 and the alpha-adjustment are computed here; Phi/Phi^-1 use
+                // erfc + 200-step bisection (exact to bisection tolerance, NOT
+                // algebraically exact -- same declared standard as bayesian::quantile).
+                std::pair<T, T> bca_interval(T theta_hat, T acceleration, T alpha) const
+                {
+                    if (sorted.empty()) { return { NAN, NAN }; }
+                    const auto phi = [](T z) { return T(0.5) * std::erfc(-z / std::sqrt(T(2))); };
+                    const auto phi_inv = [&phi](T p)
+                    {
+                        T lo = T(-12), hi = T(12);
+                        for (int i = 0; i < 200; ++i)
+                        {
+                            const T m = (lo + hi) * T(0.5);
+                            if (phi(m) < p) { lo = m; }
+                            else { hi = m; }
+                        }
+                        return (lo + hi) * T(0.5);
+                    };
+                    const size_t less = static_cast<size_t>(
+                        std::lower_bound(sorted.begin(), sorted.end(), theta_hat) - sorted.begin());
+                    const T z0 = phi_inv(T(less) / T(sorted.size()));
+                    const auto endpoint = [&](T za)
+                    {
+                        const T den = T(1) - acceleration * (z0 + za);
+                        if (!(std::fabs(den) > std::numeric_limits<T>::epsilon()))
+                           { throw std::domain_error("bca_interval: singular acceleration transform"); }
+                       return quantile(phi(z0 + (z0 + za) / den));
+                    };
+                    return { endpoint(phi_inv(alpha / T(2))),
+                    endpoint(phi_inv(T(1) - alpha / T(2))) };
+                }
+              // Guard: the old 2-argument bca_interval(theta_hat, alpha) must not
+             // silently bind alpha to the acceleration slot.
+                std::pair<T, T> bca_interval(T, T) const = delete;
 
                 void merge(const get_all_process_impl& o)
                 {

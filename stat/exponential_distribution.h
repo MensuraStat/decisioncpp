@@ -57,7 +57,7 @@ namespace lib
 				T s = T(0); for (T v : x) { s += log_pdf(v); }
 				lib::check_isinf_or_isnan(s); return s;
 			}
-			T score(const std::vector<T>& x) 
+			T score(const std::vector<T>& x) const
 			{  
 				T s = T(0); for (T v : x) { s += v; }
 				return static_cast<T>(x.size()) / lambda_ - s;

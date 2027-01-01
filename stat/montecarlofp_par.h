@@ -33,8 +33,9 @@
 //     Independent-experiment moments belong to the test/CI layer (see tile.h).
 //   - submit + wait_all are the only batch primitives (no begin_batch / wait_all(bid)).
 //   - run_until rotates the round seed and reports real elapsed time.
-//   - welford slots are kept per logical block for cross-check only; the seed
-//     anchor is seed_for(base, i) per GLOBAL index, never per block or worker.
+//  - acc/merge() are RETAINED as the independent-experiment moment path only
+//     (no per-block welford slots exist on the tiled run path); the seed anchor
+//     is seed_for(base, i) per GLOBAL index, never per block or worker.
 //   - run_until's inner chunking depends on LOGICAL ROUNDS only, NEVER on
 //     pool_size(). rseed = base ^ mix64(round+1) is a round BASE, not a block
 //     seed: run_impl derives each global index via spawn(base, lo+j), so neither
@@ -287,8 +288,7 @@ namespace lib
 
                     const std::size_t nb = one.paths;
                     const T mb = one.price;
-                    const T m2b = (nb < 2) ? T(0)
-                        : one.se * one.se * static_cast<T>(nb) * static_cast<T>(nb - 1);
+                    const T m2b = one.m2;   // exact, never back-derived from se
 
                     if (done == 0)
                     {
@@ -352,7 +352,7 @@ namespace lib
                 const T var = (n > 1) ? m2 / static_cast<T>(n - 1) : T(0);
                 const T se = (n > 1) ? std::sqrt(var / static_cast<T>(n))
                     : std::numeric_limits<T>::infinity();
-                return { mean, se, mean - z * se, mean + z * se, n, ms, conv };
+                return { mean, se, mean - z * se, mean + z * se, n, ms, conv , m2 };
             }
 
             template <class Clock>

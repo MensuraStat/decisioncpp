@@ -61,6 +61,8 @@ namespace lib
 			std::recursive_mutex submit_mtx_;
 			std::vector<T> flat_;
 			T lambda_{};
+			T flat_lambda_{};        // lambda that produced the CURRENT flat_
+			bool flat_owned_{ false }; // flat_ was filled by generate()/internal submit
 
 			static void check_lambda(T lambda)
 			{
@@ -85,6 +87,8 @@ namespace lib
 
 				flat_.assign(total_count, T{});
 				lambda_ = lambda;
+				flat_lambda_ = lambda;
+				flat_owned_ = true;
 				submit(lambda, std::span<T>(flat_), seed_, chunk);
 				return flat_;
 			}
@@ -115,6 +119,8 @@ namespace lib
 
 				T* const out_data = out.data();
 				lambda_ = lambda;
+				if (out_data == flat_.data() && total_count == flat_.size())
+			        { flat_lambda_ = lambda; flat_owned_ = true; }
 				auto next = std::make_shared<std::atomic<size_t>>(0);
 				const uint64_t base_seed = seed_ == 0 ? lib::seed() : seed_;
 				const size_t total = total_count;
@@ -192,9 +198,18 @@ namespace lib
 			}
 			result get_result() const
 			{
+				if (!flat_owned_ || flat_.empty())
+	                { throw std::logic_error("poisson_par: get_result() has no internally generated flat_"); }
+				if (lambda_ != flat_lambda_)
+			    {
+					throw std::logic_error("poisson_par: get_result() would pair flat_ of a different lambda with lambda_; use pair_result(lambda) explicitly");
+				}
 				return result(std::span<const T>(flat_), lambda_);
 			}
-
+			// Explicit escape hatch for the documented "knowingly pair a new lambda
+			// with the old flat_" case; opt-in, never silent.
+			result pair_result(T lambda) const
+			   { return result(std::span<const T>(flat_), lambda); }
 			size_t   size()  const noexcept { return flat_.size(); }
 			bool     empty() const noexcept { return flat_.empty(); }
 			const T* begin() const noexcept { return flat_.data(); }

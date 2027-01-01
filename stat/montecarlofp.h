@@ -33,6 +33,7 @@ namespace lib
             size_t paths;
             T elapsed_ms;
             bool converged = false;
+            T m2 = T(0);   // exact centered sum of squares; se is derived FROM this
         };
 
         template <lib::is_float_point T = double>
@@ -288,7 +289,7 @@ namespace lib
                 const T var = (n > 1) ? m2 / static_cast<T>(n - 1) : T(0);
                 const T se = (n > 1) ? std::sqrt(var / static_cast<T>(n))
                     : std::numeric_limits<T>::infinity(); 
-                return { mean, se, mean - z * se, mean + z * se, n, ms, conv };
+                return { mean, se, mean - z * se, mean + z * se, n, ms, conv, m2 };
             }
 
             template <class Clock>

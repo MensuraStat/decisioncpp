@@ -28,19 +28,26 @@
 //     - submit() auto-registers the batch on the CALLING thread (thread_local seq range)
 //     - one submit batch pairs with one wait_all() on the SAME thread
 //     - wait_all() rethrows the first task exception (no manual error flags needed)
-//    - reduce(cache) is the ONLY reduction: summary<T> (n, mean, m2) in strict
-//     global-index order. No per-block welford slots, no acc, no merge().
-//     Independent-experiment moments belong to the test/CI layer (see tile.h).
+//    - reduce(cache) is the main reduction: summary<T> (n, mean, m2) in strict
+//      global-index order. No per-block welford slots on the run path.
+//      struct acc / static acc merge() are RETAINED below as the
+//      independent-experiment moment path only (see tile.h); run()/run_impl()
+//      never call them.
 //   - submit + wait_all are the only batch primitives (no begin_batch / wait_all(bid)).
 //   - run_until rotates the round seed and reports real elapsed time.
-//  - acc/merge() are RETAINED as the independent-experiment moment path only
-//     (no per-block welford slots exist on the tiled run path); the seed anchor
-//     is seed_for(base, i) per GLOBAL index, never per block or worker.
+//    - run_until_impl accumulates ROUND moments inline with the same identity as
+//     summary::merge; those are rounds of ONE experiment, so tile.h @warning
+//     does not endorse it as a reduction path -- it is the adaptive loop's own
+//     accumulation, with m2 carried exactly from each run_impl result.
+//   - the seed anchor is seed_for(base, i) per GLOBAL index, never per block
+//     or worker.
 //   - run_until's inner chunking depends on LOGICAL ROUNDS only, NEVER on
 //     pool_size(). rseed = base ^ mix64(round+1) is a round BASE, not a block
 //     seed: run_impl derives each global index via spawn(base, lo+j), so neither
-//     W nor chunk re-numbers anything. REPRODUCTION KEY = (seed, paths).
-//   Reproducibility: bit-level identity covers price / se / ci / paths / converged.
+//     W nor chunk re-numbers anything. REPRODUCTION KEY = (seed, paths) for
+//     a fixed payoff / model / cfg.
+//   Reproducibility: bit-level identity covers price / se / ci / paths /
+//     converged / m2.
 //      elapsed_ms (mcfp_result::elapsed_ms) is wall-clock and informational only.
 //   Seed: explicit 0 draws a fresh lib::seed() stream (library-wide convention);
 //     seed_ is therefore always non-zero. override_seed = 0 on run()/run_impl()

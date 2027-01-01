@@ -29,7 +29,8 @@
 ///   struct, no mcmc_result<T>, no per-chain array is ever delivered. mcmc_result<T>
 ///   is consumed in-place inside the worker (axis(0) + accept_rate only).
 ///   Derived diagnostics are computed ONCE in consolidate(), BEFORE flattening:
-///   rhat from m >= 2 chains (never the fake T(1) of rhat m<2), ess per chain,
+///   rhat from m >= 2 chains (lib::math::rhat now rejects m < 2 / short chains
+///   instead of faking T(1)), ess per chain,
 ///   then ONE chain-major flat theta array for pooled-draw statistics only.
 ///   mean_mc = mean(exp(theta_i)) pointwise, NEVER exp(mean(theta)) (Jensen);
 ///   mcse = sqrt(variance(exp theta) / sum_j ess_j), lambda-space REPORT convention

@@ -36,12 +36,17 @@
 ///         on the ~2^-64 rejection tail (negligible, but the two paths are not identical code).
 ///   Statistic θ̂* = s(X*)
 ///   Quantile: R-7 / type-7, idx = p*(n-1) linear interpolation
-///   Interval: percentile / basic / bias_shift (a SHIFT approximation, NOT Efron BCa:
-///         no z0, no jackknife acceleration a). There is deliberately NO bca_interval.
-///   seed: 0 = fresh lib::seed() stream (library-wide convention); _par derives each block from
-///         base ^ mix64(blk+1) (block number, not a global-round discard), so
-///         bitwise identity with the serial stream needs one block plus the
-///         correspondingly derived seed.
+///   Interval: percentile / basic / bias_shift(SHIFT approximation, NOT Efron
+///         BCa: no z0, no acceleration a), and bca_interval(theta_hat, a, alpha)
+///         = real Efron BCa where a is the caller's JACKKNIFE estimate on the
+///         ORIGINAL sample. The 2-argument bca_interval(theta_hat, alpha) is
+///         deleted so alpha can never bind to the acceleration slot.
+///   seed: 0 = fresh lib::seed() stream (library-wide convention). The serial
+///         path reseeds from the seed verbatim; the tiled _par path
+///         (bootstrap_par.h) uses lib::seed_for(base, i) per GLOBAL resample
+///         index, so the two are DIFFERENT deterministic streams for EVERY
+///         range, and (seed, range) alone reproduces the par result bit-for-bit
+///         for any W / CHUNK.
 ///   Reuse: reset() reuses capacity, release() truly frees memory; sorted in process() is a snapshot,
 ///         merge() reorders it and clears get_all (only sorted carries forward)
 

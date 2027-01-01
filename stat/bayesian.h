@@ -88,9 +88,11 @@
 ///            REPORT-layer n-1 convention (heuristic: ESS is taken from the theta chain).
 ///            ess<=0 or empty chain -> infinity, never 0/false.
 ///            Closed-form mean()/sd()/quantile() are reported ALONGSIDE, not replaced.
-///            axis(0) is the theta chain; rhat belongs to bayesian_par (m>=2 chains),
-///          rhat now rejects m < 2 / chain length < 2 instead of faking T(1);
-///            a single chain is still NOT produced here.
+///              axis(0) is the theta chain; rhat belongs to bayesian_par
+///            (m >= 2 chains). lib::math::rhat now rejects m < 2 / chain
+///            length < 2 instead of faking T(1); a single chain is still NOT
+///            produced here.
+
 namespace lib
 {
 	namespace math

@@ -1,7 +1,5 @@
 #pragma once
 
-/* model */
-
 #include <algorithm>
 #include <cmath>
 #include "xoshiro256pp.h"
@@ -21,7 +19,8 @@
 ///   A custom parameterised D must supply all four; normal / poisson types
 ///   in this library do not yet implement fit/with and are not usable as D.
 ///   Default-constructed bootstrap_model holds an empty dist: fit() is fine
-///   (it rebuilds from x), but fit_with() throws "distribution produced an empty sample".
+///   (it rebuilds from x), but fit_with() reaches bootstrap::incoming with an
+///   empty draw and throws "bootstrap: distribution produced an empty sample".
 
 namespace lib
 {

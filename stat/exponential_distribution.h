@@ -47,7 +47,7 @@ namespace lib
 			{
 				if (!(q > T(0)) || !(q < T(1)) || std::isnan(q))
 				{
-					throw std::invalid_argument("p must be in (0, 1)");
+					throw std::invalid_argument("q must be in (0, 1)");
 				}
 				return -std::log1p(-q) / lambda_;
 			}

@@ -19,12 +19,13 @@
 #include "tile.h"
 
 /// @note get_all_ref() returns a zero-copy borrowed view (std::span<const T>) of the internal cache.
-///       Validity: until the next generate()/submit() or object destruction.
+///       Validity: until the next generate(), a submit() targeting the internal  
+///        flat_, or object destruction.
 ///       generate()/submit() are serialized by submit_mtx_, but READING this view
+///       get_result() carries the λ that produced the CURRENT flat_; it throws
+///       logic_error if λ and flat_ come from different calls, so pdf/cdf/
+///       log_pdf always see a consistent pair.
 ///       concurrently with them still needs caller-side synchronisation.
-///       get_result() additionally carries the λ used by the last successful call
-///       (generate(), or submit() when writing the internal flat_),
-///       so pdf/cdf/log_pdf can be evaluated without re-deriving the distribution.
 /// @note Ownership & lifetime:
 ///       - generate(λ, n)        owns its samples in flat_; get_all_ref()/get_result() are valid.
 ///       - submit(λ, external)   writes the CALLER's memory; samples are NOT owned by this object.
@@ -32,10 +33,11 @@
 ///                               To inspect submit() output, build a result over the caller's span.
 /// @note Contract:
 ///       - submit(λ, external) updates λ but does NOT change flat_.
-///         Calling get_result() afterwards pairs the new λ with the OLD flat_ —
-///         only meaningful if you knowingly want that; otherwise don't mix.
-///       - Pure submit (never called generate): flat_ is empty, get_result() is not meaningful.
-///         Use lib::math::poisson_distribution<T>(λ) directly, or call generate() first.
+///         get_result() then THROWS logic_error (λ / flat_ mismatch);
+///         pair_result(λ) is the explicit opt-in to pair a chosen λ with flat_.
+///       - Pure submit (never called generate): flat_ is empty and
+///         get_result() throws logic_error. Use
+///         lib::math::poisson_distribution<T>(λ) directly, or call generate().
 ///
 ///  @note Reproducibility contract (parallel, tiled):
 ///       Sample i (GLOBAL index) uses lib::spawn(seed, i) = gen_xoshiro256pp seeded

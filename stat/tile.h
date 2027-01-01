@@ -27,7 +27,6 @@
 //   (n,mean,m2) constructor, its mean_result() may throw while this
 //   merge() is noexcept, and reading M2 back through
 //   variance_result() * (n-1) adds one rounding (1 ULP at n=8).
-//  @warning NOT the main reduction path.
 
 namespace lib
 {
@@ -161,7 +160,9 @@ namespace lib
     // ============================================================
     // reduce: Neumaier compensated two-pass, strict i order.
     //   returns summary<T> carrying n/mean/m2.
-    //   This is the ONLY reduction path for a single experiment.
+    //   This is the ONLY reduction path for a single experiment WITHIN the tiled
+    //   path; montecarlofp_par::run_until_impl's inline round-moment accumulation
+    //   is the declared adaptive-loop exception (see that header).
     // ============================================================
     template <class T>
     inline summary<T> reduce(const std::vector<T>& v)

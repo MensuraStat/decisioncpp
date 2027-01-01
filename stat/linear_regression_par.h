@@ -18,12 +18,13 @@
 #include "tools.h"
 #include "xoshiro256pp.h"
 #include "tile.h"
+
 /// linear_regression_par.h -- parallel row-bootstrap OLS / WLS / Ridge
 ///
 /// @note Contract (aligned with bootstrap_par.h):
-///   - Replicate r (GLOBAL index begin+b) uses lib::spawn(base, r), seeded by
-///     seed_for(base, r) = derive_seed(base, r). Same (seed, B) reproduces
-///     bit-for-bit for every W, nblk and chunk; chunk only decides claim width.
+///     seed_for(base, r) = derive_seed(base, r). Given the SAME (X, y, w,
+///     lambda, has_intercept, alpha), (seed, B) reproduces bit-for-bit for
+///     every W, nblk and chunk; chunk only decides claim width.
 ///   - 0 = fresh lib::seed() stream (library-wide convention); explicit non-zero
 ///     seed for reproducibility. generate/fit_bootstrap forward to run(), so the
 ///     guard lives once at base.

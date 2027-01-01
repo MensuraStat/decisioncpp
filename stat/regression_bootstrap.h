@@ -14,8 +14,11 @@ namespace lib
     {
         // =====================================================================
         // regression_bootstrap<T> -- row bootstrap, one QR per replicate.
-        //    raw seed (0 = fresh lib::seed() stream, library-wide convention), mulhi64 indexing (unbiased, no rejection),
-        //   all non-finite / rank-deficient replicates counted in coeff_result::failed./
+        //    raw seed (0 = fresh lib::seed() stream, library-wide convention);
+        //   mulhi64 indexing, NO rejection: bucket counts differ by <= 1 when m
+        //   does not divide 2^64 (~2^-64 tail bias, declared in bootstrap.h @note),
+        //   so this is NOT the unbiased Lemire path used by channel (a).
+        //   all non-finite / rank-deficient replicates counted in coeff_result::failed.
         // =====================================================================
         template <lib::is_float_point T = double>
         class regression_bootstrap

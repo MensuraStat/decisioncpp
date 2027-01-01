@@ -211,7 +211,7 @@ namespace lib
 
         // Geyer initial POSITIVE sequence only (pairs of consecutive lags);
         // no initial monotone sequence, so noisy autocorrelation can inflate ESS.
-       // Declared, not implied; changing this changes every reported ESS/mcse.
+        // Declared, not implied; changing this changes every reported ESS/mcse.
         template <lib::is_float_point T = double>
         T ess(std::span<const T> s)
         {

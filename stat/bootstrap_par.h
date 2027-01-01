@@ -33,8 +33,8 @@
 ///     longer compiles. One pool, one batch.
 ///     Sharing does NOT relax the serialization requirement (see @warning):
 ///     two executors on one pool still MUST run sequentially; concurrent
-///     batches on one pool throw logic_error("concurrent batch ownership")
-///     from thread_runner, and which batch wins is unspecified.
+///     batches on one pool throw logic_error("thread_runner: concurrent batch
+///     ownership") from thread_runner, and which batch wins is unspecified.
 ///  2) Serialization point: batch_mtx_ encloses the entire batch (submit W items +
 ///     wait_all + publish); two run_pipeline-based operations cannot overlap. It is
 ///     released before run_pipeline returns, so get_all* / get_all_ref readers are
@@ -51,9 +51,10 @@
 ///     flat_data[round] is written at the global index, so changing CHUNK
 ///     re-slices tasks without re-numbering any round. tile's derive_seed
 ///     never returns 0, so rng_reseed's fresh-stream fallback is unreachable.
-///     Bit-for-bit identical to "single-thread running rounds directly" ONLY
-///     when range == 1 (one independent round); otherwise the two are
-///     different deterministic streams by design.
+///    The serial path reseeds from base verbatim while this path uses
+///     seed_for(base, i), so the two are DIFFERENT deterministic streams for
+///     EVERY range (measured: range == 1 already differs); reproducing this
+///     path serially requires reseed(seed_for(base, i)) before each round.
 ///     0 = fresh lib::seed() stream (library-wide convention, changes on every
 ///     call); explicit non-zero seed for reproducibility. run_pipeline AND
 ///     fit_with_impl both resolve 0 at entry, before any round derivation.

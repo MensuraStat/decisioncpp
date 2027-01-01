@@ -14,10 +14,10 @@
 //   [7] regression_bootstrap：coeff_result 全字段自洽与复现性、参数守卫
 //   [8] T = float 实例化
 
-#include "bootstrap.h"
-#include "bootstrap_model.h"
-#include "regression_bootstrap.h"
-#include "linear_regression.h"
+#include "stat/bootstrap.h"
+#include "stat/bootstrap_model.h"
+#include "stat/regression_bootstrap.h"
+#include "stat/linear_regression.h"
 
 #include <algorithm>
 #include <array>

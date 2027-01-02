@@ -40,11 +40,18 @@
 
 /* Underlying Tools & Mathematical Tools */
 #include "tools.h"
-#include "matrix.h"
-#include "welford.h"
-#include "xoshiro256pp.h"
 #include "thread_runner.h"
 #include "tile.h"
+/* xoshiro256++ */
+#include "xoshiro256pp.h"
+/* welford */
+#include "welford.h"
+/* matrix */
+#include "matrix.h"
+/* exponential distribution */
+#include "exponential_distribution.h"
+/* geometric distribution.h */
+#include "geometric_distribution.h"
 /* bootstrap  */
 #include "bootstrap.h"
 #include "bootstrap_model.h"
@@ -70,10 +77,8 @@
 #include "bayesian.h"
 #include "mcmc_par.h"
 #include "bayesian_par.h"
-/* exponential distribution */
-#include "exponential_distribution.h"
-/* geometric distribution.h */
-#include "geometric_distribution.h"
 /* glm regression */
 #include "glm_regression.h"
 #include "glm_regression_par.h"
+/* auto differentiation*/
+#include "auto_differentiation.h"

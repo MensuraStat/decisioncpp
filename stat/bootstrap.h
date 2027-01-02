@@ -165,7 +165,8 @@ namespace lib
             }
 
             T quantile(T location) const { return quantile_sorted(sorted(), location); }
-            template <class S> static T quantile_sorted(const S& s, T location)
+            template <class S = std::vector<T>> 
+            static T quantile_sorted(const S& s, T location)
             {
                 if (s.empty()) { return NAN; }
                 if (std::isnan(location)) { return NAN; }

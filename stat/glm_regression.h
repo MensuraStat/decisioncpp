@@ -189,8 +189,7 @@ namespace lib
                         for (T b : bn) mx = std::max(mx, std::fabs(b));
                         if (mx > T(30)) sep = true;
                     }
-
-                    bool done = std::fabs(devnew - dev) < tol;
+                    bool done = devnew <= dev && std::fabs(devnew - dev) < tol;
                     beta = bn; dev = devnew;
                     if (done) { conv = true; break; }
                 }

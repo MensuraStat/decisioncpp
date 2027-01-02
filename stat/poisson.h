@@ -121,7 +121,9 @@ namespace lib
 					if (lsf >= T(0)) return -std::numeric_limits<T>::infinity();
 					// log(1-sf) via log1p(-exp(lsf)): log(-expm1(lsf)) loses all
 					// information when lsf is very negative (expm1 -> -1, log -> 0).
-					return std::log1p(-std::exp(lsf));
+					return lsf > T(-0.5)
+						 ? std::log(-std::expm1(lsf))
+						 : std::log1p(-std::exp(lsf));
 				}
 
 				T mx = log_pdf(0);

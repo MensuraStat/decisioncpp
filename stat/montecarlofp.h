@@ -64,7 +64,7 @@ namespace lib
 
                 const T m2 = (paths < 2) ? T(0)
                     : welf.variance_result() * static_cast<T>(paths - 1);
-                return finish(welf.mean_result(), m2, paths, elapsed_ms_since(t0), z);
+                return finish(welf.mean_result(), m2, paths, elapsed_ms_since(t0), z, false);
             }
 
             template <class Fn>
@@ -112,7 +112,7 @@ namespace lib
                     }
                 }
 
-                return finish(mean, m2, n, elapsed_ms_since(t0), z);
+                return finish(mean, m2, n, elapsed_ms_since(t0), z, false);
             }
 
             template <class Fn>
@@ -199,7 +199,7 @@ namespace lib
 
                 const T m2 = (paths < 2) ? T(0)
                     : welf.variance_result() * static_cast<T>(paths - 1);
-                return finish(welf.mean_result(), m2, paths, elapsed_ms_since(t0), cfg.z);
+                return finish(welf.mean_result(), m2, paths, elapsed_ms_since(t0), cfg.z, false);
             }
 
             template <class Model, class Payoff>
@@ -284,7 +284,7 @@ namespace lib
             // NOTE: the old private 4-arg eval_path is gone on purpose — it shadowed
             // lib::math::eval_path and dropped cfg.antithetic / cfg.warmup.
 
-            mcfp_result<T> finish(T mean, T m2, size_t n, T ms, T z, bool conv = true) const
+            mcfp_result<T> finish(T mean, T m2, size_t n, T ms, T z, bool conv) const
             {
                 const T var = (n > 1) ? m2 / static_cast<T>(n - 1) : T(0);
                 const T se = (n > 1) ? std::sqrt(var / static_cast<T>(n))

@@ -132,7 +132,7 @@ namespace lib
                 work_.wait_all();   // rethrows worker exceptions; no half-baked result
 
                 const lib::summary<T> a = lib::reduce(cache);
-                return finish(a.mean, a.m2, a.n, elapsed_ms_since(t0), z);
+                return finish(a.mean, a.m2, a.n, elapsed_ms_since(t0), z, false);
             }
 
             // ---- Fn version: remaining two of the trio (same kernel as model) ----
@@ -267,7 +267,7 @@ namespace lib
                 work_.wait_all();
 
                 const lib::summary<T> a = lib::reduce(cache);
-                return finish(a.mean, a.m2, a.n, elapsed_ms_since(t0), z);
+                return finish(a.mean, a.m2, a.n, elapsed_ms_since(t0), z, false);
             }
 
             template <class Path>
@@ -358,7 +358,7 @@ namespace lib
                 return a;
             }
 
-            static mcfp_result<T> finish(T mean, T m2, std::size_t n, T ms, T z, bool conv = true)
+            static mcfp_result<T> finish(T mean, T m2, std::size_t n, T ms, T z, bool conv)
             {
                 const T var = (n > 1) ? m2 / static_cast<T>(n - 1) : T(0);
                 const T se = (n > 1) ? std::sqrt(var / static_cast<T>(n))

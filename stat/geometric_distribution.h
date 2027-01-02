@@ -58,9 +58,10 @@ namespace lib
 				{
 					throw std::overflow_error("geometric quantile: inverse CDF out of size_t range");
 				}
+				const T target = std::log1p(-u);
 				size_t k = (t > T(1)) ? static_cast<size_t>(std::ceil(t - T(1))) : size_t(0);
-				while (k > 0 && !(cdf(k - 1) < u)) { --k; }
-				while (cdf(k) < u) { ++k; }
+				while (k > 0 && log_sf(k - 1) <= target) { --k; }
+				while (log_sf(k) > target) { ++k; }
 				return k;
 			}
 

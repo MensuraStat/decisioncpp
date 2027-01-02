@@ -2,6 +2,7 @@
 
 #include <limits>
 #include <vector>
+#include <algorithm>
 #include "xoshiro256pp.h"
 #include "linear_regression.h"
 #include "bootstrap.h"

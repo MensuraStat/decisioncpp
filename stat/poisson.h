@@ -37,7 +37,7 @@ namespace lib
 			algo algori;
 
 			template <class Uniform01>
-			size_t sample_knuth(Uniform01 uniform01)
+			size_t sample_knuth(Uniform01 uniform01) const
 			{
 				T p = T(1);
 				size_t k = 0;
@@ -46,7 +46,7 @@ namespace lib
 			}
 
 			template <class Uniform01>
-			size_t sample_ahrens_dieter(Uniform01 uniform01)
+			size_t sample_ahrens_dieter(Uniform01 uniform01) const
 			{
 				T s = T(0);
 				size_t k = 0;
@@ -82,7 +82,7 @@ namespace lib
 			}
 
 			template <class Uniform01>
-			size_t sample(Uniform01 uniform01)
+			size_t sample(Uniform01 uniform01) const
 			{
 				switch (algori)
 				{
@@ -93,7 +93,7 @@ namespace lib
 			}
 
 			template <lib::is_unsigned SeedT = uint64_t>
-			size_t sample(lib::gen_xoshiro256pp<SeedT>& xos)
+			size_t sample(lib::gen_xoshiro256pp<SeedT>& xos) const
 			{
 				return sample([&xos]() -> T
 					{

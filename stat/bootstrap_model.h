@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
+#include <span>
 #include "xoshiro256pp.h"
 #include "bootstrap.h"
 #include "tools.h"

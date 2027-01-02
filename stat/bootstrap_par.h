@@ -12,6 +12,8 @@
 #include <cstddef>
 #include <thread>
 #include <concepts>
+#include <numeric>
+#include <type_traits>
 
 #include "bootstrap.h"
 #include "bootstrap_model.h"

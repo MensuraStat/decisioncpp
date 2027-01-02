@@ -210,7 +210,6 @@ namespace lib
 				std::copy(v.begin(), v.end(), out.data());
 			}
 
-			// 全样本完整拟合的快照（run 之后可用）
 			const parameter& full() const noexcept { return full_; }
 
 			std::span<const T> get_all_ref() const noexcept

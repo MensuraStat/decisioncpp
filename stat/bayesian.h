@@ -47,7 +47,7 @@
 ///            CF limit = 1000. BOTH throw std::domain_error when exhausted:
 ///            no silent truncation, no fake 0 -- degenerate must be observable.
 ///          Central-branch thresholds (declared, not implied):
-//           a >= 100          : series / CF front = -x + a * log(x) - lgamma(a)
+///           a >= 100          : series / CF front = -x + a * log(x) - lgamma(a)
 ///                              already loses ~4 digits by a = 1000 (measured
 ///                              rel.err ~1.7e-12 at a = 999, x ~ a); the
 ///                              Stirling series in R(a) is accurate to <1e-20

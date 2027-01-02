@@ -1,18 +1,18 @@
-// test_bootstrap.cpp -- bootstrap 主题（串行侧）回归测试
+// test_bootstrap.cpp -- bootstrap theme (serial side) regression test
 //
-// 编译运行（库为 header-only，C++20）：
+// Compile and run (library is header-only, C++20):
 //   g++ -std=c++20 -O2 -pthread -I/data/inputs test_bootstrap.cpp -o test_bootstrap && ./test_bootstrap
 //
-// 覆盖：
-//   [1] math::bootstrap 构造 / rng 接口 / 容量守卫 / 空输入 / reset / release
-//   [2] 通道 (a) 非参数重抽样：Lemire 索引、vector/span/C-array 输入、同 seed 位级复现、
-//       invoke_stat 的三种 callable 形态
-//   [3] 统计层手算值：sum/average/variance/sorted/sorted_as/R-7 分位数/区间
-//   [4] get_all_process 报告层：全部字段、区间族、bca_interval 3 参 / 2 参 deleted、merge
-//   [5] 异常契约：NaN/Inf 统计量、容量超限、空分布样本、incoming_raw 截断
-//   [6] bootstrap_model / empirical：通道 (b)、fit / fit_with 与通道 (a) 在 n=2^k 时位级一致
-//   [7] regression_bootstrap：coeff_result 全字段自洽与复现性、参数守卫
-//   [8] T = float 实例化
+// Coverage:
+//   [1] math::bootstrap construction / rng interface / capacity guard / empty input / reset / release
+//   [2] Channel (a) nonparametric resampling: Lemire indices, vector/span/C-array inputs, bitwise reproducibility with same seed,
+//       three callable forms of invoke_stat
+//   [3] Statistical layer manual values: sum/average/variance/sorted/sorted_as/R-7 quantile/interval
+//   [4] get_all_process report layer: all fields, interval family, bca_interval 3-param / 2-param deleted, merge
+//   [5] Exception contract: NaN/Inf statistics, capacity exceeded, empty distribution sample, incoming_raw truncation
+//   [6] bootstrap_model / empirical: channel (b), fit / fit_with and channel (a) bitwise identical when n=2^k
+//   [7] regression_bootstrap: coeff_result full field self-consistency and reproducibility, parameter guard
+//   [8] T = float instantiation
 
 #include "stat/bootstrap.h"
 #include "stat/bootstrap_model.h"
@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <deque>
 #include <iostream>
+#include <vector>
 #include <limits>
 #include <numeric>
 #include <span>
@@ -250,7 +251,7 @@ namespace
         CHECK_NEAR(b.quantile(2.0), 5.0, 1e-12);   // clamp 到 1
         CHECK_NEAR(b.quantile(-1.0), 1.0, 1e-12);  // clamp 到 0
         CHECK(std::isnan(b.quantile(nan())));
-        CHECK(std::isnan(boot_t::quantile_sorted({}, 0.5)));
+        CHECK(std::isnan(boot_t::quantile_sorted(std::vector<double>{}, 0.5)));
         CHECK(std::isnan(boot_t::quantile_sorted(five, nan())));
 
         const auto ci = b.confidence_interval(0.5);

@@ -136,7 +136,7 @@ int main()
         {
             P p(T(20));
             const T lcdf = p.log_cdf(3);
-            SAME(p.log_sf(3), std::log(-std::expm1(lcdf)), "k<lambda: log_sf from log_cdf");
+            SAME(p.log_sf(3), std::log1p(-std::exp(lcdf)), "k<lambda: log_sf from log_cdf");
             SAME(p.log_cdf(3), std::log(std::exp(lcdf)), "log_cdf roundtrip");
         }
     }

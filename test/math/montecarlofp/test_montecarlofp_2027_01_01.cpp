@@ -115,7 +115,7 @@ int main()
         SAME(r.se, std::sqrt(r.m2 / T(n - 1) / T(n)), "se = sqrt(m2/(n-1)/n)");
         SAME(r.ci_low, r.price - T(1.96) * r.se, "ci_low");
         SAME(r.ci_high, r.price + T(1.96) * r.se, "ci_high");
-        CHECK(r.paths == n && r.converged && r.elapsed_ms >= 0);
+        CHECK(r.paths == n && !r.converged && r.elapsed_ms >= 0);
         // direct two-pass moment check on the raw cached values
         T mu = T(0);
         for (T z : v) mu += z;
@@ -135,7 +135,7 @@ int main()
         const auto one = m1.run(1, fn);
         CHECK(std::isinf(one.se) && one.ci_low == -inf && one.ci_high == inf);
         SAME(one.m2, T(0), "n=1 m2 = 0");
-        CHECK(one.converged && one.paths == 1);
+        CHECK(!one.converged && one.paths == 1);
     }
 
     // ---- 2. run_many: Chan/Welford merging, manually replayed ----

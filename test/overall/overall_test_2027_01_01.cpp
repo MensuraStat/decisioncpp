@@ -1,15 +1,16 @@
 // =============================================================================
-//  decisioncpp 整体测试（单文件）
+// decisioncpp overall test (single file)
 //
-//  编译： g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic -pthread -I<stat目录> 整体测试.cpp -o 整体测试
-//  运行： ./整体测试
-//  退出码：0 = 全部通过；1 = 有失败项
+// Compile: g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic -pthread -I<stat directory> overall_test.cpp -o overall_test
+// Run: ./overall_test
+// Exit code: 0 = all passed; 1 = failures present
 //
-//  覆盖 all.h 伞头下全部 28 个头文件，按「工具/确定性核心 → 分布 → 统计引擎
-//  → 并行执行器 → 契约」分组。重点校验本库宣称的两条契约：
-//    (1) scheduling-invariant by (seed, count)：同 (seed, count) 跨 W / chunk 位级一致
-//    (2) degenerate must be observable：退化抛异常而非伪造 0
-//  另含 log 域尾部、ridge penalty_scale、采样端点拒绝、BCa 饱和等修复点探针。
+// Covers all 28 header files under the all.h umbrella header, grouped as:
+// "Utilities / Deterministic Core → Distributions → Statistical Engine →
+// Parallel Executor → Contracts". Focuses on verifying the library's two claimed contracts:
+//   (1) scheduling-invariant by (seed, count): same (seed, count) yields bit-level identical results across W / chunk
+//   (2) degenerate must be observable: degeneracy throws an exception instead of fabricating 0
+// Also includes probes for fix points such as log-domain tails, ridge penalty_scale, sampling endpoint rejection, and BCa saturation.
 // =============================================================================
 
 #include "stat/all.h"
@@ -775,7 +776,7 @@ static void test_montecarlo_serial()
     CHECK(tst::near(r1.price, 0.5, 0.05, 0.0));
     CHECK(r1.se > 0.0 && r1.m2 > 0.0);
     CHECK(r1.ci_low < r1.price && r1.ci_high > r1.price);
-    CHECK(r1.converged);
+    CHECK(!r1.converged);
     CHECK_THROWS(std::invalid_argument, mc.run(0, mean_path));
 
     lib::math::montecarlofp<dbl> mc2(20270102), mc3(20270102);

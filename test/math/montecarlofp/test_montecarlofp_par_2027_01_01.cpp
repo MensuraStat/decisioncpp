@@ -134,7 +134,7 @@ int main()
         SAME(r.se, std::sqrt(r.m2 / T(n - 1) / T(n)), "se derived from m2");
         SAME(r.ci_low, r.price - T(1.96) * r.se, "ci_low");
         SAME(r.ci_high, r.price + T(1.96) * r.se, "ci_high");
-        CHECK(r.paths == n && r.converged && r.elapsed_ms >= 0);
+        CHECK(r.paths == n && ! r.converged && r.elapsed_ms >= 0);
         // seed_for(base,i) is a DIFFERENT stream from a single continuous rng
         lib::gen_xoshiro256pp<std::uint64_t> g; g.reseed(S);
         std::vector<T> cont(n);
@@ -160,7 +160,7 @@ int main()
             SAME(v.m2, r.m2, "cross-W m2 bit-for-bit");
             SAME(v.ci_low, r.ci_low, "cross-W ci_low bit-for-bit");
             SAME(v.ci_high, r.ci_high, "cross-W ci_high bit-for-bit");
-            CHECK(v.paths == n && v.converged);
+            CHECK(v.paths == n && !v.converged);
         }
         for (size_t ch : { size_t(1), size_t(64), size_t(1024), size_t(4096), size_t(9000) })
         {

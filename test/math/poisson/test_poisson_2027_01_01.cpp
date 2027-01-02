@@ -132,7 +132,7 @@ int main()
             // cdf clamp: far right tail saturates at 1 for large lambda
             CHECK(p.cdf(400) <= T(1) && p.cdf(400) >= T(0));
         }
-        // k < lambda branch uses log_cdf's summation and log_sf = log(-expm1(log_cdf))
+        // k < lambda branch uses log_cdf's summation and log_sf = log1p(-exp(log_cdf))
         {
             P p(T(20));
             const T lcdf = p.log_cdf(3);

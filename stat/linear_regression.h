@@ -187,7 +187,7 @@ namespace lib
             {
                 ensure_fitted();
                 require_variance();
-                static constexpr T PI = 3.14159265358979323846;
+                static constexpr T PI = static_cast<T>(3.14159265358979323846);
                 T sw = T(0);
                 T corr = T(0);
                 if (w.empty()) { sw = static_cast<T>(y.size()); }
@@ -260,7 +260,7 @@ namespace lib
                 std::vector<T> mu = predict(X);
                 std::vector<T> out(mu.size());
                 const T sd = std::sqrt(param_.sigma2);
-                static constexpr T PI = 3.14159265358979323846;
+                static constexpr T PI = static_cast<T>(3.14159265358979323846);
                 for (size_t i = 0; i < mu.size(); ++i)
                 {
                     T u1 = T(1) - static_cast<T>(rng.uniform01());

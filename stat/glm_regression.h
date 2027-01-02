@@ -44,6 +44,12 @@ namespace lib
 
             const parameter& param() const { return param_; }
 
+            static constexpr T tiny_positive() noexcept
+            {
+                if constexpr (sizeof(T) <= sizeof(float)) return std::numeric_limits<T>::min();
+                else return static_cast<T>(1e-300);
+            }
+
             static T link_inverse(T e, glm_kind k)
             {
                 if (k == glm_kind::poisson)  return std::exp(std::min(e, T(30)));
@@ -57,7 +63,7 @@ namespace lib
                     mu = std::clamp(mu, T(1e-12), T(1) - T(1e-12));
                     return mu * (T(1) - mu);
                 }
-                if (k == glm_kind::poisson) return mu > T(0) ? mu : T(1e-300);
+                if (k == glm_kind::poisson) return mu > T(0) ? mu : tiny_positive();
                 return T(1);
             }
             static T dlink(T mu, glm_kind k)
@@ -67,7 +73,7 @@ namespace lib
                     mu = std::clamp(mu, T(1e-12), T(1) - T(1e-12));
                     return T(1) / (mu * (T(1) - mu));
                 }
-                if (k == glm_kind::poisson) return mu > T(0) ? T(1) / mu : T(1) / T(1e-300);
+                if (k == glm_kind::poisson) return mu > T(0) ? T(1) / mu : T(1) / tiny_positive();
                 return T(1);
             }
             static T dev1(T yi, T mu, glm_kind k)
@@ -75,7 +81,7 @@ namespace lib
                 if (k == glm_kind::gaussian) { T d = yi - mu; return d * d; }
                 if (k == glm_kind::poisson)
                 {
-                    T m = mu > T(0) ? mu : T(1e-300);
+                    T m = mu > T(0) ? mu : tiny_positive();
                     T a = yi > T(0) ? yi * std::log(yi / m) : T(0);
                     return T(2) * (a - (yi - m));
                 }
@@ -142,7 +148,7 @@ namespace lib
                     {
                         T g = dlink_k(mu[i]);
                         T z = eta[i] + (y[i] - mu[i]) * g;
-                        T w = T(1) / (varfn_k(mu[i]) * g * g + T(1e-300));
+                        T w = T(1) / (varfn_k(mu[i]) * g * g + tiny_positive());
                         if (!(w > T(0)) || !std::isfinite(w)) w = T(0);
                         T sw = std::sqrt(w);
                         zw[i] = z * sw;
@@ -293,7 +299,7 @@ namespace lib
 
             T log_likelihood() const
             {
-                static constexpr T PI = 3.14159265358979323846;
+                static constexpr T PI = static_cast<T>(3.14159265358979323846);
                 const T phi = param_.dispersion > T(0) ? param_.dispersion : T(1);
                 if (param_.kind == glm_kind::gaussian)
                 {

@@ -132,7 +132,7 @@ namespace lib
             {
                 if (!(u1 > T(0))) { u1 = std::numeric_limits<T>::min(); }
 
-                static constexpr T PI = 3.14159265358979323846;
+                static constexpr T PI = static_cast<T>(3.14159265358979323846);
                 const T z = std::sqrt(T(-2) * std::log(u1)) * std::cos(T(2) * PI * u2);
 
                 return x * std::exp((r - q - vol * vol / T(2)) * dt

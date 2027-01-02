@@ -38,9 +38,8 @@ namespace lib
 		private:
 			normal_model<T> model_;
 
-			static constexpr T SQRT_2PI = 2.50662827463100050241;
-			static constexpr T PI = 3.14159265358979323846;
-
+			static constexpr T SQRT_2PI = static_cast<T>(2.50662827463100050241);
+			static constexpr T PI = static_cast<T>(3.14159265358979323846);
 			//  Q(z)=½erfc(z/√2)
 			static T norm_sf(T z)
 			{

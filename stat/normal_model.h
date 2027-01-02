@@ -27,7 +27,7 @@ namespace lib
 			T stddev;
 			size_t n_ = 0;
 
-			static constexpr T PI = 3.14159265358979323846;
+			static constexpr T PI = static_cast<T>(3.14159265358979323846);
 
 			void init(T a, T b, size_t n)
 			{

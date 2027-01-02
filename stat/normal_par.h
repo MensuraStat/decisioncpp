@@ -147,7 +147,7 @@ namespace lib
 			{
 				std::span<const T> s_;
 				T mean_, stddev_;
-				static constexpr T LOG_SQRT_2PI = 0.91893853320467274178;
+				static constexpr T LOG_SQRT_2PI = static_cast<T>(0.91893853320467274178);
 			public:
 				result(std::span<const T> s, T mu, T sd)
 					: s_(s), mean_(mu), stddev_(sd) {

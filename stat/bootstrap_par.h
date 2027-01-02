@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <thread>
+#include <concepts>
 
 #include "bootstrap.h"
 #include "bootstrap_model.h"
@@ -127,7 +128,8 @@ namespace lib
         public:
             stat_callback() = default;
             template <class F>
-                requires (!std::same_as<std::remove_cvref_t<F>, stat_callback>)
+                requires (!std::same_as<std::remove_cvref_t<F>, stat_callback>) &&
+                      std::copy_constructible<std::decay_t<F>>
             stat_callback(F&& fn)
                 : h_(std::make_unique<holder<std::decay_t<F>>>(std::forward<F>(fn))) {}
 
@@ -165,6 +167,7 @@ namespace lib
             std::vector<T>   flat_;
 
             template <class Fn>
+                requires std::copy_constructible<std::decay_t<Fn>>
             std::vector<T> run_pipeline(const T* first, size_t n, size_t range,
                 Fn&& fn, uint64_t seed)
             {
@@ -356,6 +359,7 @@ namespace lib
 
         private:
             template <class D, typename Stat>
+                requires std::copy_constructible<std::decay_t<Stat>>
             lib::math::bootstrap<T> fit_with_impl(const D& dist, size_t n, size_t B,
                 Stat&& fn, uint64_t seed)
             {
@@ -399,6 +403,13 @@ namespace lib
 
                 std::lock_guard<std::mutex> pub(publish_mtx_);
                 flat_ = std::move(*flat);
+                // Publish the SAME batch's metadata: channel (b) has no
+                // original data view, so data_own_ is genuinely empty here.
+                std::vector<T>().swap(data_own_);
+                data_size_ = 0;
+                fn_ = *cb;
+                rounds_ = B;
+                base_seed_ = bseed;
                 lib::math::bootstrap<T> out(B);
                 out.incoming_raw(flat_);
                 return out;

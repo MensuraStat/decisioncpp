@@ -165,7 +165,7 @@ namespace lib
             }
 
             T quantile(T location) const { return quantile_sorted(sorted(), location); }
-            static T quantile_sorted(const std::vector<T>& s, T location)
+            template <class S> static T quantile_sorted(const S& s, T location)
             {
                 if (s.empty()) { return NAN; }
                 if (std::isnan(location)) { return NAN; }
@@ -173,7 +173,7 @@ namespace lib
                 const size_t n = s.size();
                 const T idx = location * T(n - 1);
                 const size_t i = static_cast<size_t>(idx);
-                if (i >= n - 1) { return s.back(); }
+                if(i >= n - 1) { return s[s.size() - 1]; }
                 const T frac = idx - T(i);
                 return s[i] * (T(1) - frac) + s[i + 1] * frac;
             }
@@ -220,8 +220,8 @@ namespace lib
                     , min(t.empty() ? NAN : *std::min_element(t.get_all().begin(), t.get_all().end()))
                     , sum(t.sum())
                     , variance(t.variance())
-                    , sorted(t.sorted())
-                    , get_all(t.get_all())
+                    , sorted(sorted_view(t))
+                    , get_all(raw_view(t))
                 {
                     recompute_from_sorted();
                 }
@@ -329,6 +329,18 @@ namespace lib
                 void sort_sorted() { std::sort(sorted.begin(), sorted.end()); recompute_from_sorted(); }
 
             private:
+                // Out is any sortable container constructible from (first,last);
+                // never assume vector-specific construction or vector::back().
+                static Out sorted_view(const lib::math::bootstrap<T>&t)
+                {
+                    Out o(t.get_all().begin(), t.get_all().end());
+                    std::sort(o.begin(), o.end());
+                    return o;
+                }
+                static Out raw_view(const lib::math::bootstrap<T>&t)
+                {
+                    return Out(t.get_all().begin(), t.get_all().end());
+                }
                 void recompute_from_sorted()
                 {
                     if (sorted.empty()) { return; }

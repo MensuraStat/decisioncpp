@@ -119,7 +119,9 @@ namespace lib
 				{
 					const T lsf = log_sf(k);
 					if (lsf >= T(0)) return -std::numeric_limits<T>::infinity();
-					return std::log(-std::expm1(lsf));
+					// log(1-sf) via log1p(-exp(lsf)): log(-expm1(lsf)) loses all
+					// information when lsf is very negative (expm1 -> -1, log -> 0).
+					return std::log1p(-std::exp(lsf));
 				}
 
 				T mx = log_pdf(0);
@@ -142,7 +144,9 @@ namespace lib
 				if (static_cast<T>(k) < lambda) {
 					const T lcdf = log_cdf(k);
 					if (lcdf >= T(0)) return -std::numeric_limits<T>::infinity();
-					return std::log(-std::expm1(lcdf));
+					// log(1-cdf) = log1p(-exp(lcdf)); keeps the -exp(lcdf) term
+					// instead of rounding 1-exp(lcdf) to 1 in the far lower tail.
+					return std::log1p(-std::exp(lcdf));
 				}
 				const size_t start = k + 1;
 				size_t max_idx = start;

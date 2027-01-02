@@ -31,7 +31,7 @@
 ///        log_cdf/log_sf: regularized incomplete gamma P(a,x) / Q(a,x), x = b*lambda.
 ///          <cmath> has lgamma/tgamma but NO gammainc -> implemented privately here.
 ///          gamma_pq(a,x) returns (P,Q) from ONE of THREE paths, in this order:
-///            (1) a >= 1000 && |x-a| <= 4*sqrt(a) -> Temme eta transform + fixed
+///             (1) a >= 100 && |x-a| <= 4*sqrt(a) -> Temme eta transform + fixed
 ///                48-point Gauss-Legendre quadrature (see below). Q is computed
 ///                DIRECTLY from the complementary integral, NEVER as 1 - P.
 ///                Cost is O(1) in a; no front cancellation, no O(sqrt(a)) series.
@@ -47,8 +47,12 @@
 ///            CF limit = 1000. BOTH throw std::domain_error when exhausted:
 ///            no silent truncation, no fake 0 -- degenerate must be observable.
 ///          Central-branch thresholds (declared, not implied):
-///            a >= 1000         : below this the series/CF need only O(1)..O(10)
-///                              terms and the front is small; no asymptotics needed.
+//           a >= 100          : series / CF front = -x + a * log(x) - lgamma(a)
+///                              already loses ~4 digits by a = 1000 (measured
+///                              rel.err ~1.7e-12 at a = 999, x ~ a); the
+///                              Stirling series in R(a) is accurate to <1e-20
+///                              at a = 100, so the asymptotics win here.
+///                              Measured: a=999,x~a goes 1.7e-12 -> 7e-15.
 ///            |x-a| <= 4*sqrt(a): keeps |t| = |eta|*sqrt(a/2) <= ~2.83, so the
 ///                              quadrature intervals stay well inside [-10,10].
 ///            L = 10            : exp(-100) truncation of exp(-v^2), far below eps4.
@@ -56,7 +60,9 @@
 ///                              as static constexpr T tables to preserve
 ///                              single-file copyability / zero third-party deps.
 ///                              32 points already reach ~1e-11; 48 is conservative.
-///        quantile: bracket doubled from a/b, 200 bisection steps on P; p must be in (0,1).
+///        quantile: bracket doubled from a / b, 200 bisection steps; p must be in(0, 1).
+///          Bisection uses the SMALL tail: P for p<=0.5, log Q for p>0.5, so
+///          p->1 no longer saturates 1-p inside P (was ~2.6e-8 relative error).
 ///        off-support / underflow (honest, NO clamp):
 ///          log_pdf(+Inf) -> -Inf; log_cdf(+Inf) -> 0 (P=1, TRUE VALUE);
 ///          log_sf(+Inf)  -> -Inf (Q=0);
@@ -264,9 +270,8 @@ namespace lib
 			static std::pair<T, T> gamma_pq(T a, T x)
 			{
 				if (!(x > T(0))) { return { T(0), T(1) }; }
-				// central region: series/CF are O(sqrt(a)) and front-suffering here.
-				// a>=1000 gates the asymptotics; 4*sqrt(a) keeps |t| <= ~2.83 << L=10.
-				if (a >= T(1000) && std::fabs(x - a) <= T(4) * std::sqrt(a))
+				// a>=100 gates the asymptotics; 4*sqrt(a) keeps |t| <= ~2.83 << L=10.
+				if (a >= T(100) && std::fabs(x - a) <= T(4) * std::sqrt(a))
 				{
 					return pq_asympt(a, x);
 				}
@@ -291,7 +296,7 @@ namespace lib
 			{
 				if (!(x > T(0))) { return { ninf(), T(0) }; }
 				if (!std::isfinite(x)) { return { T(0), ninf() }; }
-				if (a >= T(1000) && std::fabs(x - a) <= T(4) * std::sqrt(a))
+				if (a >= T(100) && std::fabs(x - a) <= T(4) * std::sqrt(a))
 				{
 					const auto pq = pq_asympt(a, x);
 					return { std::log(pq.first), std::log(pq.second) };
@@ -457,8 +462,20 @@ namespace lib
 					throw std::invalid_argument("bayesian::quantile: p must be in (0,1)");
 				}
 				const T a = shape(), b = rate();
+			    // Bisection (and bracketing) always compares the SMALL tail:
+				// P for p <= 0.5, log Q for p > 0.5. gamma_p -> 1 saturate
+			    // 1-p in double, which cost ~2.6e-8 relative error near p = 1-1e-10.
+			    const bool upper = (p > T(0.5));
+				const T tail = upper ? (T(1) - p) : p;
+				const T ltail = upper ? std::log(tail) : T(0);
+				const auto below = [&](T lambda) -> bool
+			    {
+					return upper
+						? (gamma_log_pq(a, b * lambda).second > ltail)
+					 : (gamma_p(a, b * lambda) < tail);
+			    };
 				T lo = T(0), hi = a / b;
-				while (gamma_p(a, b * hi) < p)
+				while (below(hi))
 				{
 					hi *= T(2);
 					if (!std::isfinite(hi)) { throw std::overflow_error("bayesian::quantile: bracket overflow"); }
@@ -466,7 +483,7 @@ namespace lib
 				for (int i = 0; i < 200; ++i)
 				{
 					const T mid = (lo + hi) * T(0.5);
-					if (gamma_p(a, b * mid) < p) { lo = mid; }
+					if (below(mid)) { lo = mid; }
 					else { hi = mid; }
 				}
 				return (lo + hi) * T(0.5);

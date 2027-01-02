@@ -30,7 +30,7 @@ namespace lib
 			matrix(size_t x_, size_t y_) :
 				x(x_), y(y_), data(x_* y_, T{}) {
 			}  //data == 0;
-
+			matrix() = default;
 			/* Have data */
 			matrix(size_t x_, size_t y_, std::vector<T> data_) :
 				x(x_), y(y_), data(std::move(data_))

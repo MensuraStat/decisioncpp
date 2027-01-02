@@ -184,7 +184,10 @@ namespace lib
 				for (int i = 0; i < 200; ++i)
 				{
 					const T mid = (lo + hi) * T(0.5);
-					if (upper ? (cdf(mid) < p) : (cdf(mid) > p))
+					// Bisect on the SMALL tail. cdf(mid) < p saturates when p -> 1
+				    // (double cannot resolve 1-p), which costs ~6 digits there;
+					// cdf_complement(mid) > tail keeps full precision.
+				    if (upper ? (cdf_complement(mid) > tail) : (cdf(mid) > tail))
 					{
 						if (upper) { lo = mid; }
 						else { hi = mid; }

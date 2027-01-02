@@ -98,9 +98,7 @@ The author consistently adheres to the principle that AI is essentially a probab
 
 ## Release
 
-**bit-for-bit**
-
-Project's first version : [v0.1.0](https://github.com/MensuraStat/decisioncpp/releases)
+**See here ->** [Release](https://github.com/MensuraStat/decisioncpp/blob/master/docs/release.md)
 
 ## License
 

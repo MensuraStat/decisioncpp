@@ -93,9 +93,7 @@ int main()
 
 ## 发布
 
-**bit-for-bit**
-
-项目第一版:[v0.1.0](https://github.com/MensuraStat/decisioncpp/releases)
+**见此处 ->** [发布](https://github.com/MensuraStat/decisioncpp/blob/master/docs/release.md)
 
 ## 许可证
 

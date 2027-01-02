@@ -53,8 +53,6 @@
 #include "linear_regression.h"
 #include "regression_bootstrap.h"
 #include "linear_regression_par.h"
-#include "glm_regression.h"
-#include "glm_regression_par.h"
 /* Monte Carlo */
 #include "montecarlofp.h"
 #include "montecarlofp_model.h"
@@ -76,3 +74,6 @@
 #include "exponential_distribution.h"
 /* geometric distribution.h */
 #include "geometric_distribution.h"
+/* glm regression */
+#include "glm_regression.h"
+#include "glm_regression_par.h"

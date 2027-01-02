@@ -94,9 +94,12 @@ namespace lib
 	// bootstrap actually passes (storage.begin(), storage.end()). /
 	template <class C, class S>
 	concept is_output_container = requires(std::ranges::iterator_t<const S> first,
-		std::ranges::sentinel_t<const S> last) {
+		std::ranges::sentinel_t<const S> last)
+	{
 		C(first, last);
-	};
+	}&& std::ranges::random_access_range<C>&&
+		std::ranges::random_access_range<const C>&&
+		std::sortable<std::ranges::iterator_t<C>>;
 	//=====================================
 	template <typename T>
 		requires is_number<T>

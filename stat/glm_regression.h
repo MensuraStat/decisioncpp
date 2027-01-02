@@ -293,7 +293,15 @@ namespace lib
 
             T log_likelihood() const
             {
+                static constexpr T PI = 3.14159265358979323846;
                 const T phi = param_.dispersion > T(0) ? param_.dispersion : T(1);
+                if (param_.kind == glm_kind::gaussian)
+                {
+                    const T n = static_cast<T>(param_.df_residual + param_.beta.size());
+                    const T mle_var = (n > T(0) && param_.deviance > T(0))
+                        ? param_.deviance / n : phi;
+                    return T(-0.5) * n * (std::log(T(2) * PI) + std::log(mle_var) + T(1));
+                }
                 return -param_.deviance / (T(2) * phi);
             }
 
